@@ -27,8 +27,8 @@ for (const c of cases) {
   const def = MAPS.find(m => m.id === c.map);
   const mode = MODES[c.mode];
   const t0 = performance.now();
-  const map = Maps.build({ ...def, seed: 12345, size: 150 * (mode.size || 1) });
-  const nPlayers = map.type === 'mega' ? mode.players * 2 : mode.players;
+  const map = Maps.build({ ...def, seed: 12345, size: 200 * (mode.size || 1) });
+  const nPlayers = map.type === 'mega' ? Math.min(32, Math.round(mode.players * 1.8)) : mode.players;
   const tb = performance.now() - t0;
   const tiers = ['rookie', 'pro', 'elite', 'pro', 'rookie', 'elite', 'warlord'];
   let k = 0;

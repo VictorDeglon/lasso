@@ -63,7 +63,7 @@ const thumbCache = new Map();
 function mapThumb(def, px = 84) {
   const key = [def.shape, def.theme, def.hazard, def.type, def.seed, px].join('|');
   if (thumbCache.has(key)) { const c = thumbCache.get(key); const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.className = 'thumb'; n.getContext('2d').drawImage(c, 0, 0); return n; }
-  const m = Maps.build({ ...def, size: 90 }), th = m.theme;
+  const m = Maps.build({ ...def, size: 90, lite: true }), th = m.theme;
   const c = document.createElement('canvas'); c.width = c.height = px * 2;
   const g = c.getContext('2d');
   g.fillStyle = th.void; g.fillRect(0, 0, c.width, c.height);
@@ -158,7 +158,7 @@ function deathPreview(id, px = 64) {
 function rarityDot(r) { return h('i', { class: 'rar', style: { background: RARITY[r].color } }); }
 
 const UI = {
-  sel: { mode: 'classic', mapIdx: 0, kind: 'map', lab: { shape: 'circle', theme: 'glacier', hazard: 'ice' } },
+  sel: { mode: 'arena', mapIdx: 0, kind: 'map', lab: { shape: 'circle', theme: 'glacier', hazard: 'ice' } },
   tab: 'play',
   init() {
     this.root = document.getElementById('ui');
@@ -167,12 +167,12 @@ const UI = {
     this.modalEl.addEventListener('pointerdown', e => { if (e.target === this.modalEl && this.modalDismiss) this.closeModal(); });
     document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.btn,.chip,.tab,.item,.card--btn,.hex,.tier'); if (b && !b.disabled) { Sound.init(); Sound.click(); Haptics.buzz(6); } }, true);
     const saved = Progress.S.ui || {};
-    if (saved.mode && MODES[saved.mode]) this.sel.mode = saved.mode;
+    if (saved.mode && MODES[saved.mode] && saved.arenas) this.sel.mode = saved.mode; // the live arenas are the default once
     if (typeof saved.mapIdx === 'number') this.sel.mapIdx = saved.mapIdx;
     if (saved.kind) this.sel.kind = saved.kind;
     if (saved.lab) this.sel.lab = saved.lab;
   },
-  remember() { Progress.S.ui = { mode: this.sel.mode, mapIdx: this.sel.mapIdx, kind: this.sel.kind, lab: this.sel.lab }; Progress.save(); },
+  remember() { Progress.S.ui = { mode: this.sel.mode, mapIdx: this.sel.mapIdx, kind: this.sel.kind, lab: this.sel.lab, arenas: true }; Progress.save(); },
   clear() { this.root.innerHTML = ''; },
   mount(el) { this.clear(); this.root.append(el); this.current = el; return el; },
   // Toasts never show during a match: they wait until it ends, unless the match itself is affected (urgent).
@@ -235,7 +235,7 @@ const UI = {
   },
   home() {
     const S = Progress.S, sel = this.sel;
-    if (!Progress.modeUnlocked(sel.mode)) sel.mode = 'classic';
+    if (!Progress.modeUnlocked(sel.mode)) sel.mode = 'arena';
     const logo = h('div');
     logo.innerHTML = `<svg class="logo${this.introDone ? '' : ' is-intro'}" viewBox="0 0 364 150" role="img" aria-label="LASSO">
       <ellipse class="claim" cx="182" cy="72" rx="160" ry="54" opacity=".95"/>
@@ -277,7 +277,8 @@ const UI = {
         locked ? h('div', { class: 't2 muted', style: { fontSize: '13px', marginTop: '6px' } }, `Unlocks at level ${cur.def.lvl}`) : best ? h('div', { class: 'muted', style: { fontSize: '13px', marginTop: '6px' } }, `Your best: ${fmtPct(best)}`) : null,
         sel.kind === 'lab' ? h('button', { class: 'btn btn--small', style: { marginTop: '8px' }, onclick: () => this.labModal() }, icon('flask'), 'Edit map') : null)),
       h('button', { class: 'btn btn--icon btn--small', 'aria-label': 'Next map', onclick: () => cycle(1) }, icon('next')));
-    const play = h('button', { class: 'btn btn--sun btn--play sticker--none', disabled: locked, onclick: () => this.startSelected() }, icon('play', 'ico ico--lg'), 'Play');
+    const arenaMode = sel.mode === 'arena';
+    const play = h('button', { class: 'btn btn--sun btn--play sticker--none', disabled: locked && !arenaMode, onclick: () => this.startSelected() }, icon('play', 'ico ico--lg'), arenaMode ? 'Drop in' : 'Play');
     const dailyOk = S.level >= UNLOCKS.daily || S.asc;
     const dd = dailyDef();
     const row = h('div', { class: 'row' },
@@ -286,12 +287,34 @@ const UI = {
     const extra = [];
     if (location.protocol.startsWith('http')) extra.push(h('a', { class: 'btn btn--ghost btn--small', href: 'lasso-offline.html', download: 'lasso.html', style: { textDecoration: 'none', alignSelf: 'center' } }, icon('download'), 'Download to play offline'));
     const scr = h('div', { class: 'screen home' }, h('div', { class: 'veil', style: { background: 'linear-gradient(180deg, rgba(79,124,240,.55) 0%, rgba(79,124,240,.15) 40%, rgba(79,124,240,.78) 75%)' } }), this.topbar(),
-      h('div', { class: 'scroll', style: { display: 'flex', flexDirection: 'column', justifyContent: 'center' } }, h('div', { class: 'col' }, logo, modes, h('p', { class: 'mode-blurb' }, MODES[sel.mode].blurb), mapcard, play, row, extra)),
+      h('div', { class: 'scroll', style: { display: 'flex', flexDirection: 'column', justifyContent: 'center' } }, h('div', { class: 'col' }, logo, modes, h('p', { class: 'mode-blurb' }, MODES[sel.mode].blurb), arenaMode ? this.arenaPanel() : mapcard, play, row, extra)),
       this.tabs());
     this.mount(scr);
   },
+  // live status of the three arenas, refreshed while the home screen is up
+  arenaPanel() {
+    const box = h('div', { class: 'panel arenas', 'aria-live': 'off' });
+    const fill = () => {
+      const A = Game.arenas || [];
+      box.replaceChildren(...[0, 1, 2].map(i => {
+        const a = A.find(x => x.slot === i);
+        if (!a) return h('div', { class: 'arena' }, h('b', { class: 'n' }, `${i + 1}`), h('div', { class: 'grow' }, h('div', { class: 't1' }, 'Getting ready'), h('div', { class: 't2' }, 'Bots are taking their places')));
+        const w = a.world, rk = w._rank || w.ranking(), top = rk[0], n = w.players.filter(p => p && !p.gone).length, alive = w.players.filter(p => p && !p.gone && p.alive).length;
+        const t = MAP_TYPES[w.map.type] && w.map.type !== 'standard' ? ` (${MAP_TYPES[w.map.type].name})` : '';
+        return h('div', { class: 'arena' + (Game.world === w ? ' is-shown' : '') },
+          h('b', { class: 'n' }, `${i + 1}`),
+          h('div', { class: 'grow' }, h('div', { class: 't1' }, w.map.def.name + t), h('div', { class: 't2' }, w.over ? 'Round over, starting a new one' : `${alive} of ${n} players in, round ${a.round}`)),
+          top && !w.over ? h('div', { class: 'lead-pct' }, h('i', { style: { background: top.color } }), h('span', null, top.name), h('b', null, fmtPct(top.pct))) : null);
+      }));
+    };
+    fill();
+    const iv = setInterval(() => { if (!box.isConnected) return clearInterval(iv); fill(); }, 1000);
+    return box;
+  },
   startSelected() {
-    const sel = this.sel; let def = this.currentDef();
+    const sel = this.sel;
+    if (sel.mode === 'arena') return Game.playArena();
+    let def = this.currentDef();
     if (sel.kind === 'random') { const r = new RNG(Date.now() >>> 0); def = { id: 'random', name: 'Random', shape: r.pick(SHAPE_ORDER), theme: r.pick(THEME_ORDER), hazard: r.pick(HAZARD_ORDER), type: r.chance(0.4) ? r.pick(TYPE_ORDER) : 'standard' }; }
     Game.startSolo({ mode: sel.mode, def: { ...def, seed: (Math.random() * 1e9) >>> 0 }, mapId: sel.kind === 'map' ? def.id : null });
   },
@@ -522,7 +545,7 @@ const UI = {
     const done = () => { S.name = cleanName(inp.value || ('Player' + Math.floor(Math.random() * 900 + 100))); Progress.save(); this.closeModal(); this.render(); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(); });
     this.modal([h('h2', null, first ? 'Welcome to LASSO' : 'Your name'),
-      first ? h('p', null, 'Leave your land to draw a trail. Come back to claim everything inside the loop. If anyone touches your trail before you get home, you pop.') : null,
+      first ? h('p', null, 'Leave your land to draw a trail. Come back to claim everything inside the loop. If a rival runs right through your trail before you get home, you pop. Crossing your own trail is fine.') : null,
       h('label', { class: 'field' }, 'Name shown above your head', inp),
       h('button', { class: 'btn btn--sun btn--wide', onclick: done }, first ? "Let's go" : 'Save')], !first);
     setTimeout(() => inp.focus(), 50);
@@ -555,8 +578,11 @@ const UI = {
     this.modal([h('h2', null, 'Settings'),
       range('Sound effects', 'sfx', 0, 1, 0.05), toggle('Music', 'musicOn'), range('Music volume', 'music', 0, 1, 0.05), toggle('Vibration', 'haptics'),
       seg('Touch steering', 'controls', [['float', 'Drag anywhere'], ['fixed', 'Fixed stick'], ['tap', 'Tap sides']]),
-      range('Stick size', 'stickSize', 0.7, 1.5, 0.05), toggle('Left-handed buttons', 'leftHanded'), toggle('Second finger uses ability', 'twoFinger'),
-      seg('Bot difficulty', 'difficulty', [['chill', 'Chill'], ['normal', 'Normal'], ['spicy', 'Spicy']]),
+      range('Stick size', 'stickSize', 0.7, 1.5, 0.05), seg('Stick look', 'stickLook', [['faint', 'Faint'], ['bold', 'Bold'], ['hidden', 'Hidden']]), toggle('Left-handed buttons', 'leftHanded'), toggle('Second finger uses ability', 'twoFinger'),
+      seg('Bot difficulty', 'difficulty', [['chill', 'Chill'], ['normal', 'Normal'], ['spicy', 'Spicy'], ['brutal', 'Brutal']]),
+      seg('Bot aggression', 'botAggro', [['calm', 'Calm'], ['normal', 'Normal'], ['fierce', 'Fierce']]),
+      seg('Bots per arena', 'arenaBots', [[8, '8'], [14, '14'], [20, '20'], [26, '26']]),
+      h('p', { class: 'muted', style: { fontSize: '13px', margin: '-4px 0 0' } }, 'Calm: one bot at a time may chase you. Fierce: up to three, and they go for cuts more often.'),
       seg('Graphics', 'quality', [['auto', 'Auto'], ['high', 'High'], ['mid', 'Medium'], ['low', 'Low']]),
       toggle('Reduce motion', 'reducedMotion'),
       h('p', { class: 'muted', style: { fontSize: '13px' } }, 'Keyboard: arrows or WASD to steer, Space for your ability, Esc to pause. With a mouse, the head follows the pointer and a click uses your ability.'),
@@ -572,7 +598,7 @@ const UI = {
     const offline = !navigator.onLine || !window.RTCPeerConnection;
     const note = offline ? h('div', { class: 'card', style: { background: 'var(--sun)' } }, icon('wifi', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, navigator.onLine ? 'Online rooms are not available in this browser' : 'You are offline'), h('div', { class: 't2' }, 'Phones next to you can still play together with a nearby party. Create room starts a match with bots in every seat.'))) : null;
     const nearby = h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Nearby party'),
-      h('p', { class: 'muted', style: { margin: 0 } }, 'No internet needed. Phones on the same Wi-Fi or phone hotspot connect directly. One phone is the captain and picks the game; the others scan in, and bots fill the empty seats.'),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'No internet needed, even in airplane mode. Keep Wi-Fi on and share one Wi-Fi network or a phone hotspot. The captain shows a code, each friend scans it and shows a reply, the captain scans that, and bots fill the empty seats.'),
       h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', onclick: () => Game.partyCaptain() }, icon('crown'), 'Be the captain'), h('button', { class: 'btn', onclick: () => this.partyJoinModal() }, icon('camera'), 'Join a captain')));
     this.page('Play with friends', [h('p', { class: 'lead' }, 'Start a room and share the code. Friends join from the website, from their phone or from the offline file, as long as they are online. Your device hosts the match and runs the bots. With no connection, bots take the other seats.'), note,
       h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Join a room'), h('label', { class: 'field' }, codeIn), h('button', { class: 'btn btn--sun btn--wide', onclick: join }, 'Join')),
@@ -598,9 +624,9 @@ const UI = {
     if (host) {
       const s = settings;
       const seg = (label, key, opts) => h('div', { class: 'field' }, label, h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(s[key] === v), onclick: () => { s[key] = v; Game.host.broadcastLobby(); this.lobby(); } }, l))));
-      set.push(seg('Mode', 'mode', MODE_ORDER.filter(m => m !== 'duel').map(m => [m, MODES[m].name])),
+      set.push(seg('Mode', 'mode', MODE_ORDER.filter(m => m !== 'duel' && m !== 'arena').map(m => [m, MODES[m].name])),
         seg('Map', 'map', MAPS.filter(m => Progress.mapUnlocked(m)).map(m => [m.id, m.name]).concat([['random', 'Random']])),
-        seg('Bots', 'bots', [[0, 'None'], [3, '3'], [6, '6'], [9, '9'], [12, '12']]),
+        seg('Bots', 'bots', [[0, 'None'], [4, '4'], [8, '8'], [12, '12'], [16, '16']]),
         seg('Fair play', 'fair', [[true, 'On: no perks, everyone dashes'], [false, 'Off: perks and abilities']]));
     }
     const nearP = host ? Game.host.local : Game.client && !Game.client.code, boss = nearP ? 'captain' : 'host';
@@ -634,14 +660,17 @@ const UI = {
     return h('details', { class: 'paste' }, h('summary', null, label), ta, h('button', { class: 'btn btn--small', onclick: () => onText(ta.value.trim()) }, 'Use this code'));
   },
   stopScan() { if (this.scanStop) { const f = this.scanStop; this.scanStop = null; f(); } },
-  // camera QR scanner: BarcodeDetector where the browser has it, our own decoder everywhere else
+  // Live camera scanning: BarcodeDetector where the browser has it, our own decoder everywhere else.
+  // Resolves to 'ok', 'denied' or 'nocam'.
   async scanInto(box, onText) {
     this.stopScan();
-    const say = t => { box.replaceChildren(h('p', { class: 'muted', style: { margin: 0, textAlign: 'center' } }, t)); };
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return say('This browser cannot use the camera here. Use the text code instead.');
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
-    catch (e) { return say('No camera access. Allow the camera, or use the text code instead.'); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+    catch (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'denied';
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); } catch (e2) { return e2 && e2.name === 'NotAllowedError' ? 'denied' : 'nocam'; }
+    }
+    if (!box.isConnected) { stream.getTracks().forEach(t => t.stop()); return 'ok'; }
     let live = true;
     const stop = () => { live = false; stream.getTracks().forEach(t => t.stop()); };
     this.scanStop = stop;
@@ -653,6 +682,7 @@ const UI = {
     const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
     const tick = async () => {
       if (!live) return;
+      if (!box.isConnected) return stop();
       let txt = null;
       try {
         if (det) { const r = await det.detect(v); if (r.length) txt = r[0].rawValue; }
@@ -666,47 +696,122 @@ const UI = {
       setTimeout(tick, det ? 120 : 180);
     };
     tick();
+    return 'ok';
   },
-  async partyJoinModal() {
-    this.modal([h('h2', null, 'Join a captain'), h('p', null, 'Making your code...')], false);
-    let code;
-    try { code = await Game.partyJoin(); } catch (e) { code = null; }
-    if (!code) { this.modal([h('h2', null, 'Join a captain'), h('p', null, 'This browser could not make a connection code. Try another browser on this phone.'), h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveNet(); this.closeModal(); } }, 'Close')]); return; }
-    const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, '');
-    const cam = h('div', { class: 'scanbox' });
-    const reply = async txt => {
-      try { await Game.partyReply(txt); } catch (e) { status.textContent = 'That is not a captain reply. Scan the code the captain shows after adding you.'; return this.scanInto(cam, reply); }
-      status.textContent = 'Connecting to the captain...';
-      cam.replaceChildren();
+  // read a QR code from a photo (the fallback when the page cannot open the camera itself)
+  async decodePhoto(file) {
+    let img = null;
+    try { img = await createImageBitmap(file); } catch (e) {
+      img = await new Promise(res => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => res(null); im.src = u; });
+    }
+    if (!img) return null;
+    try { if ('BarcodeDetector' in window) { const r = await new BarcodeDetector({ formats: ['qr_code'] }).detect(img); if (r.length) return r[0].rawValue; } } catch (e) { /* fall through */ }
+    if (typeof QR === 'undefined') return null;
+    const W = img.width, H = img.height;
+    for (const side of [1000, 1400, 700]) {
+      const k = Math.min(1, side / Math.max(W, H)), w = Math.round(W * k), hh = Math.round(H * k);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, hh);
+      try { const r = QR.decode(g.getImageData(0, 0, w, hh)); if (r) return r.text; } catch (e) { /* try another size */ }
+    }
+    return null;
+  },
+  // A scanner block: asks for the camera plainly before the browser's prompt, starts right away when the
+  // camera is already allowed, and always offers a photo or pasted text instead.
+  scanner(onText, pasteLabel) {
+    const box = h('div', { class: 'scanbox' }), note = h('p', { class: 'muted scanmsg' }, '');
+    const gate = (msg, btn) => box.replaceChildren(h('div', { class: 'camgate' }, icon('camera', 'ico ico--lg'), h('p', null, msg), btn || null));
+    const photoIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: '' });
+    photoIn.addEventListener('change', async () => {
+      const f = photoIn.files && photoIn.files[0]; photoIn.value = '';
+      if (!f) return;
+      note.textContent = 'Reading the photo...';
+      const txt = await this.decodePhoto(f);
+      if (txt && txt.startsWith(Sig.V + '~')) { note.textContent = ''; Haptics.buzz(20); onText(txt); }
+      else note.textContent = 'No LASSO code in that photo. Get closer so the code fills most of the picture, and try again.';
+    });
+    const canLive = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext !== false;
+    const start = async () => {
+      gate('Starting the camera...');
+      const r = await this.scanInto(box, onText);
+      if (r === 'denied') gate('The camera is blocked for this page. Allow it in your browser\'s settings for this site, or take a photo of the code below.', h('button', { class: 'btn btn--small', onclick: start }, 'Try again'));
+      else if (r === 'nocam') gate('No camera found. Take a photo or paste the code instead.');
+    };
+    if (!canLive) gate('This page cannot run the camera live (browsers often block it for a downloaded file). Take a photo of the code instead: it works the same.');
+    else {
+      gate('Scanning uses your camera. The picture stays on this phone: nothing is recorded or sent.', h('button', { class: 'btn btn--sun', onclick: start }, icon('camera'), 'Allow camera'));
+      if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'camera' }).then(p => { if (p.state === 'granted' && box.isConnected && !this.scanStop) start(); }).catch(() => { /* not supported: keep the button */ });
+    }
+    return h('div', { class: 'scanner' }, box,
+      h('button', { class: 'btn btn--small', style: { alignSelf: 'center' }, onclick: () => photoIn.click() }, icon('camera'), canLive ? 'Take a photo instead' : 'Take a photo of the code'),
+      photoIn, note, this.pasteField(pasteLabel, t => onText(t)));
+  },
+  // Safari only shares a phone's local network address with a page that has camera access; a quick
+  // camera grant fixes "no address" without keeping the camera on.
+  async unlockLocal() {
+    try { const st = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); st.getTracks().forEach(t => t.stop()); return true; } catch (e) { return false; }
+  },
+  netHint(e) {
+    const m = e && e.message;
+    if (m === 'nocand') return 'This phone has no local network. Turn Wi-Fi on (airplane mode is fine) and join the same Wi-Fi or phone hotspot as everyone else.';
+    if (m === 'rtc') return 'This browser cannot connect phone to phone. Try Chrome or Safari.';
+    if (m === 'full') return 'The party is full (8 players).';
+    return null;
+  },
+  // joiner: scan the captain's code, then show your reply for the captain to scan
+  partyJoinModal(msg) {
+    const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, msg || '');
+    const cancel = h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveNet(); this.closeModal(); } }, 'Cancel');
+    const got = async txt => {
+      status.textContent = 'Making your reply...';
+      let code;
+      try { code = await Game.partyJoin(txt); }
+      catch (e) {
+        if (e && e.message === 'nocand' && await this.unlockLocal()) { try { code = await Game.partyJoin(txt); } catch (e2) { e = e2; } }
+        if (!code) return this.partyJoinModal(this.netHint(e) || 'That is not a captain code. On the captain\'s phone, tap Add a phone and scan the code it shows.');
+      }
+      this.stopScan();
+      const wait = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, 'Waiting for the captain to scan it...');
+      this.modal([h('h2', null, 'Show the captain'), h('p', { class: 'lead' }, 'Step 2: hold this up so the captain can scan it.'), this.codeBox(code), wait, cancel], false);
       const c0 = Game.client;
-      setTimeout(() => { if (Game.client === c0 && c0 && !c0.connected) status.textContent = 'Could not reach the captain. Both phones need to be on the same Wi-Fi or hotspot. Cancel and try again.'; }, 15000);
+      setTimeout(() => { if (Game.client === c0 && c0 && !c0.connected && wait.isConnected) wait.textContent = 'Not connected yet. Both phones need the same Wi-Fi or hotspot (no internet needed). If the captain already scanned this, cancel and start over.'; }, 40000);
     };
-    this.modal([h('h2', null, 'Join a captain'),
-      h('p', { class: 'lead' }, 'Step 1: on the captain\'s phone, tap Add a phone and scan this.'), this.codeBox(code),
-      h('p', { class: 'lead' }, 'Step 2: scan the reply on the captain\'s screen.'),
-      cam, h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.scanInto(cam, reply) }, icon('camera'), 'Scan the reply'),
-      this.pasteField('Or paste the reply as text', reply), status,
-      h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveNet(); this.closeModal(); } }, 'Cancel')], false);
+    this.modal([h('h2', null, 'Join a captain'), h('p', { class: 'lead' }, 'Step 1: scan the code on the captain\'s screen.'), this.scanner(got, 'Or paste the captain\'s code'), status, cancel], false);
   },
-  partyAddModal() {
-    const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, '');
-    const cam = h('div', { class: 'scanbox' });
-    const accept = async txt => {
-      let r;
-      try { r = await Game.partyAdd(txt); }
-      catch (e) { status.textContent = e && e.message === 'full' ? 'The party is full (8 players).' : 'That is not a LASSO join code. On the other phone, tap Join a captain first.'; return this.scanInto(cam, accept); }
-      const wait = h('p', { class: 'muted', style: { textAlign: 'center' } }, 'Waiting for them to scan it...');
-      this.modal([h('h2', null, 'Now show them this'), h('p', { class: 'lead' }, 'Let the other phone scan this reply.'), this.codeBox(r.code), wait,
-        h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Done')]);
-      const iv = setInterval(() => {
-        if (!Game.host || !Game.host.clients.has(r.cl.id)) { clearInterval(iv); if (!this.modalEl.hidden && wait.isConnected) wait.textContent = 'That phone did not connect. Add it again.'; return; }
-        if (r.cl.profile) { clearInterval(iv); if (wait.isConnected) this.closeModal(); this.toast(`${r.cl.profile.name} joined the party`, 'sun', 'check', true); if (Game.state !== 'play') this.lobby(); }
-      }, 300);
+  // captain: show a code, then scan the reply from the phone that scanned it
+  async partyAddModal(fresh) {
+    this.modal([h('h2', null, 'Add a phone'), h('p', null, 'Making your code...')], false);
+    let code;
+    try { code = await Game.partyCode(fresh); }
+    catch (e) {
+      if (e && e.message === 'nocand' && await this.unlockLocal()) { try { code = await Game.partyCode(true); } catch (e2) { e = e2; } }
+      if (!code) { this.modal([h('h2', null, 'Add a phone'), h('p', null, this.netHint(e) || 'Could not make a code. Try again.'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.partyAddModal(true) }, 'Try again'), h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Close')]); return; }
+    }
+    const show = () => { this.stopScan(); this.modal([h('h2', null, 'Add a phone'),
+      h('p', { class: 'lead' }, 'Step 1: on their phone, open Friends, tap Join a captain and scan this.'), this.codeBox(code),
+      h('button', { class: 'btn btn--sun btn--wide', onclick: () => scanStep() }, icon('camera'), 'Step 2: scan their reply'),
+      h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Close')]); };
+    const scanStep = msg => {
+      const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, msg || '');
+      const accept = async txt => {
+        let cl;
+        try { cl = await Game.partyAdd(txt); }
+        catch (e) { return scanStep(e && e.message === 'gone' ? 'That reply belongs to an older code. Go back, let them scan your code again, then scan their new reply.' : 'That is not a reply code. Their phone shows it after scanning your code.'); }
+        status.textContent = 'Connecting...';
+        const iv = setInterval(() => {
+          if (!Game.host || !Game.host.clients.has(cl.id)) { clearInterval(iv); if (status.isConnected) status.textContent = 'That phone could not connect. Check you are on the same Wi-Fi or hotspot, then add it again.'; return; }
+          if (cl.profile) {
+            clearInterval(iv); if (status.isConnected) this.closeModal();
+            this.toast(`${cl.profile.name} joined the party`, 'sun', 'check', true);
+            if (Game.state !== 'play') this.lobby();
+            Game.partyCode(true).catch(() => {}); // a fresh code ready for the next phone
+          }
+        }, 300);
+      };
+      this.modal([h('h2', null, 'Scan their reply'), h('p', { class: 'lead' }, 'Their phone now shows a code. Scan it to let them in.'), this.scanner(accept, 'Or paste their reply'), status,
+        h('button', { class: 'btn btn--wide', onclick: show }, 'Back to my code')], false);
     };
-    this.modal([h('h2', null, 'Add a phone'), h('p', { class: 'lead' }, 'On the other phone, tap Join a captain, then scan the code it shows.'), cam,
-      this.pasteField('Or paste their code as text', accept), status,
-      h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Cancel')]);
-    this.scanInto(cam, accept);
+    show();
   },
 
   // ---------- results ----------
@@ -714,7 +819,8 @@ const UI = {
     const S = Progress.S;
     let head = sum.won ? (sum.reason === 'domination' ? 'Total domination!' : 'Victory!') : sum.place === 1 ? 'Top of the board' : sum.died && sum.killedBy ? `Cut by ${sum.killedBy.name}` : sum.died ? 'Popped!' : `${ordinal(sum.place)} place`;
     if (sum.mode === 'teams') head = sum.won ? 'Your team wins!' : 'Your team lost';
-    const sub = sum.mode === 'teams' ? `${TEAM_NAMES[sum.team] || ''} crew` : sum.died && sum.cause ? ({ self: 'You crossed your own trail.', hole: 'A black hole ate you.', storm: 'The storm caught you.', clash: 'Head-on crash.', swallowed: 'Your land was swallowed.', cut: 'They touched your trail before you got home.', zap: 'Zapped by lightning.' }[sum.cause] || '') : `Finished ${ordinal(sum.place)} of ${sum.players}`;
+    if (sum.mode === 'arena') head = sum.won ? `You own Arena ${sum.arena}!` : sum.arenaWinner ? `${sum.arenaWinner} won the arena` : head;
+    const sub = sum.mode === 'teams' ? `${TEAM_NAMES[sum.team] || ''} crew` : sum.died && sum.cause ? ({ self: 'You crossed your own trail.', hole: 'A black hole ate you.', storm: 'The storm caught you.', clash: 'Head-on crash.', swallowed: 'Your land was swallowed.', cut: 'A rival ran through your trail before you got home.', zap: 'Zapped by lightning.' }[sum.cause] || '') : `Finished ${ordinal(sum.place)} of ${sum.players}`;
     const stat = (v, l) => h('div', { class: 'stat' }, h('b', null, v), h('span', null, l));
     const news = [];
     for (const u of rep.levelUps) news.push(h('div', { class: 'card', style: { background: 'var(--sun)' } }, levelRing(u.level, 1), h('div', { class: 'grow' }, h('div', { class: 't1' }, `Level ${u.level}!`), h('div', { class: 't2' }, [u.reward.coins ? `${u.reward.coins} coins` : null, u.reward.basic ? 'a capsule' : null, u.reward.deluxe ? 'a deluxe capsule' : null, u.reward.gems ? `${u.reward.gems} gems` : null].filter(Boolean).join(', ') + (u.unlocks.length ? `. Unlocked: ${u.unlocks.join(', ')}.` : '.')))));
@@ -760,7 +866,10 @@ const HUD = {
     this.bannerGen++; this.bannerQ = []; this.bannerOn = false;
     const S = Progress.S;
     el.classList.toggle('lefty', !!S.settings.leftHanded);
-    this.board = h('div', { class: 'board', 'aria-label': 'Leaderboard' });
+    this.board = h('button', { class: 'board', 'aria-label': 'Leaderboard, tap to show everyone', 'aria-expanded': 'false' });
+    this.boardOpen = false;
+    this.board.addEventListener('pointerdown', e => e.stopPropagation());
+    this.board.addEventListener('click', () => { this.boardOpen = !this.boardOpen; this.board.setAttribute('aria-expanded', String(this.boardOpen)); this.board.classList.toggle('is-open', this.boardOpen); this.t = 0; });
     this.pct = h('div', { class: 'pct sticker' }, '0%');
     this.sub = h('div', { class: 'sub' }, '');
     this.clock = h('div', { class: 'clock sticker sticker--thin' }, '');
@@ -794,7 +903,7 @@ const HUD = {
   },
   hide() { const el = document.getElementById('hud'); el.hidden = true; el.innerHTML = ''; },
   say(text, sub, ms = 1400) {
-    this.center.innerHTML = ''; this.center.append(text, sub ? h('small', null, sub) : null);
+    this.center.innerHTML = ''; this.center.append(text); if (sub) this.center.append(h('small', null, sub));
     this.center.classList.remove('is-pop'); void this.center.offsetWidth; this.center.classList.add('is-pop');
     clearTimeout(this.sayT); if (ms) this.sayT = setTimeout(() => { this.center.innerHTML = ''; }, ms);
   },
@@ -835,13 +944,19 @@ const HUD = {
     this.t = 0.12;
     const rk = w._rank || w.ranking();
     const mine = w.mode.teams ? r => me && r.team === me.team : r => me && r.pid === me.pid;
-    const rows = rk.slice(0, 5); const mi = rk.findIndex(mine);
-    if (mi >= 5) rows.push(rk[mi]);
+    // Tap the board to open the full ranking; it grows with every player who joins.
+    const mi = rk.findIndex(mine), open = this.boardOpen && rk.length > 5;
+    const rows = open ? rk.slice() : rk.slice(0, 5);
+    if (!open && mi >= 5) rows.push(rk[mi]);
     this.board.innerHTML = '';
+    if (rk.length > 5 || w.mode.persistent) this.board.append(h('div', { class: 'bh' }, h('span', null, w.mode.persistent && game.ctx ? `Arena ${game.ctx.arena + 1}` : 'Ranking'), h('span', null, `${rk.length} ${w.mode.teams ? 'crews' : 'players'}`)));
+    const list = h('div', { class: 'rows' });
     rows.forEach(r => {
       const idx = rk.indexOf(r) + 1;
-      this.board.append(h('div', { class: 'r' + (mine(r) ? ' me' : '') + (r.nemesis ? ' nem' : '') }, h('b', null, idx), h('i', { style: { background: r.color } }), h('span', null, r.name), h('b', null, fmtPct(r.pct))));
+      list.append(h('div', { class: 'r' + (mine(r) ? ' me' : '') + (r.nemesis ? ' nem' : '') + (r.alive === false ? ' out' : '') }, h('b', null, idx), h('i', { style: { background: r.color } }), h('span', null, r.name), h('b', null, fmtPct(r.pct))));
     });
+    this.board.append(list);
+    if (rk.length > 5) this.board.append(h('div', { class: 'more' }, open ? 'Show less' : `Show all ${rk.length}`));
     const myPct = me ? (w.factions[me.fid] ? w.factions[me.fid].count / w.claimable : 0) : 0;
     this.pct.textContent = (me && me.alive ? (myPct * 100).toFixed(myPct < 0.1 ? 2 : 1) : '0') + '%';
     const alive = w.players.filter(p => p && !p.gone && p.alive).length;

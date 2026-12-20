@@ -34,7 +34,7 @@ class Input {
     window.addEventListener('blur', () => { this.keys.clear(); this.turn = 0; this.release(); });
   }
   reset() { this.target = null; this.turn = 0; this.ability = false; this.keys.clear(); this.release(); this.mouseActive = false; }
-  release() { this.steerId = null; this.stick.classList.remove('on'); }
+  release() { this.steerId = null; this.stick.classList.remove('on', 'idle'); clearTimeout(this.idleT); }
   down(e) {
     if (!this.enabled) return;
     if (e.pointerType === 'mouse') {
@@ -54,8 +54,7 @@ class Input {
       const r = this.fixedCenter();
       this.anchor = { x: r.x, y: r.y };
     } else this.anchor = { x: e.clientX, y: e.clientY };
-    this.knob = { x: e.clientX, y: e.clientY };
-    this.stick.classList.add('on');
+    this.knob = { x: e.clientX, y: e.clientY }; this.lastKnob = null;
     this.paintStick();
     if (s === 'fixed') this.steer(e.clientX, e.clientY);
   }
@@ -76,7 +75,7 @@ class Input {
     this.steer(e.clientX, e.clientY);
   }
   steer(x, y) {
-    const R = 58 * (this.settings.stickSize || 1), dead = 7;
+    const R = 50 * (this.settings.stickSize || 1), dead = 7;
     let dx = x - this.anchor.x, dy = y - this.anchor.y;
     let len = Math.hypot(dx, dy);
     if (len > R && this.scheme === 'float') {
@@ -89,9 +88,19 @@ class Input {
     this.knob = { x: this.anchor.x + (len > R ? dx / len * R : dx), y: this.anchor.y + (len > R ? dy / len * R : dy) };
     this.paintStick();
   }
+  // The stick stays faint and fades further while your thumb holds still, so it never hides the arena.
   paintStick() {
+    const st = this.settings, R = 50 * (st.stickSize || 1), look = st.stickLook || 'faint';
+    this.stick.className = 'stick on stick--' + look + (this.stick.classList.contains('idle') ? ' idle' : '');
+    this.stick.style.setProperty('--r', R + 'px');
     this.stick.style.transform = `translate(${this.anchor.x}px, ${this.anchor.y}px)`;
     this.knobEl.style.transform = `translate(${this.knob.x - this.anchor.x}px, ${this.knob.y - this.anchor.y}px)`;
+    const k = this.knob, last = this.lastKnob || k;
+    if (Math.abs(k.x - last.x) + Math.abs(k.y - last.y) > 4 || !this.lastKnob) {
+      this.lastKnob = { x: k.x, y: k.y };
+      this.stick.classList.remove('idle');
+      clearTimeout(this.idleT); this.idleT = setTimeout(() => this.stick.classList.add('idle'), 650);
+    }
   }
   up(e) {
     if (e.pointerType === 'mouse') return;

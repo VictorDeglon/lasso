@@ -74,42 +74,42 @@ const WIND_DIRS = [null, [1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-
 // Curated maps. `lvl` is the player level that unlocks it.
 const MAPS = [
   { id: 'first-loop',   name: 'First Loop',    shape: 'square',   theme: 'playmat', hazard: 'none',    lvl: 1 },
-  { id: 'round-table',  name: 'Round Table',   shape: 'circle',   theme: 'playmat', hazard: 'none',    lvl: 1 },
-  { id: 'honeycomb',    name: 'Honeycomb',     shape: 'hexagon',  theme: 'dunes',   hazard: 'none',    lvl: 2 },
-  { id: 'frostbite',    name: 'Frostbite',     shape: 'circle',   theme: 'glacier', hazard: 'ice',     lvl: 3 },
-  { id: 'mudslide',     name: 'Mudslide',      shape: 'blob',     theme: 'jungle',  hazard: 'mud',     lvl: 4 },
+  { id: 'round-table',  name: 'Round Table',   shape: 'circle',   theme: 'playmat', hazard: 'none',    rocks: 5, detail: true, lvl: 1 },
+  { id: 'honeycomb',    name: 'Honeycomb',     shape: 'hexagon',  theme: 'dunes',   hazard: 'none',    extra: ['mud'], rocks: 4, detail: true, lvl: 2 },
+  { id: 'frostbite',    name: 'Frostbite',     shape: 'circle',   theme: 'glacier', hazard: 'ice',     extra: ['pillars'], rocks: 3, detail: true, lvl: 3 },
+  { id: 'mudslide',     name: 'Mudslide',      shape: 'blob',     theme: 'jungle',  hazard: 'mud',     extra: ['boost'], rocks: 6, detail: true, lvl: 4 },
   { id: 'the-donut',    name: 'The Donut',     shape: 'ring',     theme: 'candy',   hazard: 'none',    lvl: 5 },
   { id: 'crossroads',   name: 'Crossroads',    shape: 'cross',    theme: 'playmat', hazard: 'boost',   lvl: 6 },
-  { id: 'sweetheart',   name: 'Sweetheart',    shape: 'heart',    theme: 'sakura',  hazard: 'none',    lvl: 7 },
+  { id: 'sweetheart',   name: 'Sweetheart',    shape: 'heart',    theme: 'sakura',  hazard: 'none',    extra: ['ice'], rocks: 2, detail: true, lvl: 7 },
   { id: 'wormhole',     name: 'Wormhole',      shape: 'square',   theme: 'synth',   hazard: 'portals', lvl: 8 },
   { id: 'event-horizon',name: 'Event Horizon', shape: 'circle',   theme: 'cosmos',  hazard: 'holes',   lvl: 10 },
-  { id: 'forge',        name: 'The Forge',     shape: 'diamond',  theme: 'magma',   hazard: 'pillars', lvl: 11 },
-  { id: 'archipelago',  name: 'Archipelago',   shape: 'islands',  theme: 'abyss',   hazard: 'none',    lvl: 12 },
-  { id: 'clockwork',    name: 'Clockwork',     shape: 'gear',     theme: 'dunes',   hazard: 'pillars', lvl: 13 },
-  { id: 'four-leaf',    name: 'Four Leaf',     shape: 'clover',   theme: 'jungle',  hazard: 'boost',   lvl: 14 },
+  { id: 'forge',        name: 'The Forge',     shape: 'diamond',  theme: 'magma',   hazard: 'pillars', extra: ['mud'], rocks: 4, detail: true, lvl: 11 },
+  { id: 'archipelago',  name: 'Archipelago',   shape: 'islands',  theme: 'abyss',   hazard: 'none',    rocks: 5, detail: true, lvl: 12 },
+  { id: 'clockwork',    name: 'Clockwork',     shape: 'gear',     theme: 'dunes',   hazard: 'pillars', extra: ['boost'], detail: true, lvl: 13 },
+  { id: 'four-leaf',    name: 'Four Leaf',     shape: 'clover',   theme: 'jungle',  hazard: 'boost',   extra: ['mud', 'ice'], rocks: 3, detail: true, lvl: 14 },
   { id: 'dumbbell',     name: 'Tug of War',    shape: 'dumbbell', theme: 'candy',   hazard: 'none',    lvl: 15 },
-  { id: 'starfall',     name: 'Starfall',      shape: 'star',     theme: 'cosmos',  hazard: 'portals', lvl: 17 },
+  { id: 'starfall',     name: 'Starfall',      shape: 'star',     theme: 'cosmos',  hazard: 'portals', extra: ['ice'], detail: true, lvl: 17 },
   { id: 'black-ice',    name: 'Black Ice',     shape: 'square',   theme: 'glacier', hazard: 'chaos',   lvl: 18 },
   { id: 'bowtie',       name: 'Bowtie',        shape: 'bowtie',   theme: 'synth',   hazard: 'boost',   lvl: 20 },
   { id: 'crescent',     name: 'Night Tide',    shape: 'crescent', theme: 'abyss',   hazard: 'holes',   lvl: 22 },
-  { id: 'pinball',      name: 'Pinball',       shape: 'circle',   theme: 'candy',   hazard: 'pillars', lvl: 24 },
+  { id: 'pinball',      name: 'Pinball',       shape: 'circle',   theme: 'candy',   hazard: 'pillars', extra: ['boost'], detail: true, lvl: 24 },
   { id: 'labyrinth',    name: 'Labyrinth',     shape: 'square',   theme: 'dunes',   hazard: 'maze',    lvl: 26 },
   { id: 'singularity',  name: 'Singularity',   shape: 'ring',     theme: 'cosmos',  hazard: 'holes',   lvl: 28 },
   { id: 'cinder-maze',  name: 'Cinder Maze',   shape: 'hexagon',  theme: 'magma',   hazard: 'maze',    lvl: 30 },
   { id: 'chaos-engine', name: 'Chaos Engine',  shape: 'blob',     theme: 'synth',   hazard: 'chaos',   lvl: 32 },
   // map types
-  { id: 'gold-coast',   name: 'Gold Coast',    shape: 'blob',     theme: 'dunes',   hazard: 'none',    type: 'gold',   lvl: 4 },
+  { id: 'gold-coast',   name: 'Gold Coast',    shape: 'blob',     theme: 'dunes',   hazard: 'none',    type: 'gold',   rocks: 6, detail: true, lvl: 4 },
   { id: 'lights-out',   name: 'Lights Out',    shape: 'circle',   theme: 'abyss',   hazard: 'none',    type: 'night',  lvl: 6 },
-  { id: 'tailwind',     name: 'Tailwind',      shape: 'square',   theme: 'glacier', hazard: 'none',    type: 'wind',   lvl: 9 },
+  { id: 'tailwind',     name: 'Tailwind',      shape: 'square',   theme: 'glacier', hazard: 'none',    type: 'wind',   rocks: 4, detail: true, lvl: 9 },
   { id: 'nitro',        name: 'Nitro',         shape: 'ring',     theme: 'synth',   hazard: 'boost',   type: 'turbo',  lvl: 11 },
   { id: 'pinata',       name: 'Pinata',        shape: 'heart',    theme: 'candy',   hazard: 'none',    type: 'arcade', lvl: 13 },
-  { id: 'continent',    name: 'The Continent', shape: 'clover',   theme: 'jungle',  hazard: 'mud',     type: 'mega',   lvl: 16 },
+  { id: 'continent',    name: 'The Continent', shape: 'clover',   theme: 'jungle',  hazard: 'mud',     type: 'mega',   extra: ['ice', 'pillars'], rocks: 8, detail: true, lvl: 16 },
   { id: 'haunted',      name: 'Haunted Maze',  shape: 'square',   theme: 'cosmos',  hazard: 'maze',    type: 'night',  lvl: 19 },
-  { id: 'monsoon',      name: 'Monsoon',       shape: 'hexagon',  theme: 'jungle',  hazard: 'holes',   type: 'wind',   lvl: 21 },
+  { id: 'monsoon',      name: 'Monsoon',       shape: 'hexagon',  theme: 'jungle',  hazard: 'holes',   type: 'wind',   extra: ['mud'], detail: true, lvl: 21 },
   { id: 'el-dorado',    name: 'El Dorado',     shape: 'star',     theme: 'magma',   hazard: 'pillars', type: 'gold',   lvl: 23 },
   { id: 'hyperloop',    name: 'Hyperloop',     shape: 'dumbbell', theme: 'synth',   hazard: 'portals', type: 'turbo',  lvl: 25 },
   { id: 'carnival',     name: 'Carnival',      shape: 'gear',     theme: 'candy',   hazard: 'boost',   type: 'arcade', lvl: 27 },
-  { id: 'pangaea',      name: 'Pangaea',       shape: 'islands',  theme: 'dunes',   hazard: 'none',    type: 'mega',   lvl: 29 },
+  { id: 'pangaea',      name: 'Pangaea',       shape: 'islands',  theme: 'dunes',   hazard: 'none',    type: 'mega',   extra: ['mud', 'boost'], rocks: 8, detail: true, lvl: 29 },
 ];
 
 function dailyDef(d = new Date()) {
@@ -122,7 +122,82 @@ function dailyDef(d = new Date()) {
   };
 }
 
+// Squared Euclidean distance transform (Felzenszwalb & Huttenlocher), one dimension at a time.
+function edt1d(f, n, d, v, z) {
+  let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+  for (let q = 1; q < n; q++) {
+    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+    k++; v[k] = q; z[k] = s; z[k + 1] = 1e20;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+}
+// grid: 0 on feature samples, 1e20 elsewhere; returns squared distances to the nearest feature
+function edt2d(grid, W, H) {
+  const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) f[y] = grid[y * W + x]; edt1d(f, H, d, v, z); for (let y = 0; y < H; y++) grid[y * W + x] = d[y]; }
+  for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) f[x] = grid[y * W + x]; edt1d(f, W, d, v, z); for (let x = 0; x < W; x++) grid[y * W + x] = d[x]; }
+  return grid;
+}
+
 const Maps = {
+  FK: 2, // field samples per cell
+  // field value (signed distance to the nearest wall edge, in cells) at a world point, bilinear
+  field(map, x, y) {
+    const K = this.FK, W = map.fw, H = map.fh, F = map.field;
+    let fx = x * K - 0.5, fy = y * K - 0.5;
+    if (fx < 0) fx = 0; else if (fx > W - 1.001) fx = W - 1.001;
+    if (fy < 0) fy = 0; else if (fy > H - 1.001) fy = H - 1.001;
+    const ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, i = iy * W + ix;
+    return (F[i] * (1 - tx) + F[i + 1] * tx) * (1 - ty) + (F[i + W] * (1 - tx) + F[i + W + 1] * tx) * ty;
+  },
+  soften(map, inShape, shapeCell, pillars, cut, innerWall) {
+    const K = this.FK, w = map.w, h = map.h, W = w * K, H = h * K, FN = W * H, solid = map.solid;
+    const cutSet = cut ? new Set(cut) : null;
+    const wall = new Uint8Array(FN);
+    const pilCell = new Uint8Array(w * h);
+    for (const pl of pillars) for (let y = Math.floor(pl.y - pl.r - 1); y <= pl.y + pl.r + 1; y++) for (let x = Math.floor(pl.x - pl.r - 1); x <= pl.x + pl.r + 1; x++) if (x >= 0 && y >= 0 && x < w && y < h) pilCell[y * w + x] = 1;
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+      const i = cy * w + cx;
+      // the shape edge: evaluate the real shape per sample only where the cell is next to the edge
+      let edge = false;
+      for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= w || y >= h || shapeCell[y * w + x] !== shapeCell[i]) { edge = true; break; } }
+      const inner = innerWall[i] && !pilCell[i]; // maze walls (pillars are drawn as true circles below)
+      for (let sy = 0; sy < K; sy++) for (let sx = 0; sx < K; sx++) {
+        const px = cx + (sx + 0.5) / K, py = cy + (sy + 0.5) / K, f = (cy * K + sy) * W + cx * K + sx;
+        let isWall = edge ? !inShape(px, py) : !shapeCell[i];
+        if (!isWall && (inner || (cutSet && cutSet.has(i)))) isWall = true;
+        if (!isWall && pilCell[i]) for (const pl of pillars) if ((px - pl.x) ** 2 + (py - pl.y) ** 2 <= pl.r * pl.r) { isWall = true; break; }
+        wall[f] = isWall ? 1 : 0;
+      }
+    }
+    // signed distance in cells: positive on land, negative inside walls; the edge sits half a sample off each sample
+    const dIn = new Float64Array(FN), dOut = new Float64Array(FN);
+    for (let f = 0; f < FN; f++) { dIn[f] = wall[f] ? 0 : 1e20; dOut[f] = wall[f] ? 1e20 : 0; }
+    edt2d(dIn, W, H); edt2d(dOut, W, H);
+    let F = new Float32Array(FN);
+    for (let f = 0; f < FN; f++) F[f] = wall[f] ? -(Math.sqrt(dOut[f]) - 0.5) / K : (Math.sqrt(dIn[f]) - 0.5) / K;
+    // two light binomial passes take the half-cell sampling steps out of the curve
+    const T = new Float32Array(FN);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const f = y * W + x, l = x > 0 ? F[f - 1] : F[f], r = x < W - 1 ? F[f + 1] : F[f]; T[f] = (l + 2 * F[f] + r) / 4; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const f = y * W + x, u = y > 0 ? T[f - W] : T[f], d = y < H - 1 ? T[f + W] : T[f]; F[f] = (u + 2 * T[f] + d) / 4; }
+    }
+    map.field = F; map.fw = W; map.fh = H;
+    // a cell stays land only if a head centre can get into it; anything the field opens up becomes land
+    const R = C.HEAD_R;
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+      const i = cy * w + cx;
+      if (solid[i] === SOLID_HOLE) continue;
+      let best = -1e9;
+      const c = this.field(map, cx + 0.5, cy + 0.5);
+      if (c > R + 0.8) best = c;
+      else if (c > -1.2) for (let a = 0; a < 5 && best < R; a++) for (let b = 0; b < 5; b++) { const v = this.field(map, cx + 0.1 + a * 0.2, cy + 0.1 + b * 0.2); if (v > best) best = v; }
+      solid[i] = best >= R ? 0 : SOLID_WALL;
+      if (solid[i]) map.floor[i] = 0;
+    }
+  },
   build(def) {
     const seed = def.seed >>> 0;
     const rng = new RNG(seed ^ 0xa5a5);
@@ -131,13 +206,12 @@ const Maps = {
     for (let i = 0; i < 48; i++) for (let j = 0; j < 48; j++) if (shapeFn((i + 0.5) / 24 - 1, (j + 0.5) / 24 - 1)) inside++;
     const frac = Math.max(0.15, inside / 2304);
     const type = MAP_TYPES[def.type] ? def.type : 'standard';
-    const side = clamp(Math.round((def.size || 150) * (type === 'mega' ? 1.45 : 1) / Math.sqrt(frac)), 40, 340);
+    const side = clamp(Math.round((def.size || C.MAP_SIZE) * (type === 'mega' ? 1.45 : 1) / Math.sqrt(frac)), 40, 420);
     const M = 3, w = side + M * 2, h = side + M * 2, N = w * h;
     const solid = new Uint8Array(N).fill(SOLID_WALL), floor = new Uint8Array(N);
-    for (let y = M; y < h - M; y++) for (let x = M; x < w - M; x++) {
-      const u = ((x - M + 0.5) / side) * 2 - 1, v = ((y - M + 0.5) / side) * 2 - 1;
-      if (shapeFn(u, v)) solid[y * w + x] = 0;
-    }
+    const inShape = (px, py) => px > M && py > M && px < w - M && py < h - M && shapeFn(((px - M) / side) * 2 - 1, ((py - M) / side) * 2 - 1);
+    for (let y = M; y < h - M; y++) for (let x = M; x < w - M; x++) if (inShape(x + 0.5, y + 0.5)) solid[y * w + x] = 0;
+    const shapeCell = solid.map(v => v ? 0 : 1), pillars = [];
     const map = { def, type, w, h, side, solid, floor, holes: [], portals: [], pads: [], theme: THEMES[def.theme] || THEMES.playmat, name: def.name || '',
       night: type === 'night', speed: type === 'turbo' ? 1.3 : 1, turn: type === 'turbo' ? 1.25 : 1, puRate: type === 'arcade' ? 3 : 1, gold: null, wind: null, lanes: [] };
     const land = (x, y) => x >= 0 && y >= 0 && x < w && y < h && solid[y * w + x] === 0;
@@ -158,13 +232,15 @@ const Maps = {
         if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) fn(y * w + x, x, y);
       }
     };
-    const hz = def.hazard || 'none', chaos = hz === 'chaos', amt = chaos ? 0.55 : 1;
-    if (hz === 'pillars' || chaos) {
-      const sp = chaos ? 30 : 22, off = rng.range(0, sp);
+    const hz = def.hazard || 'none', chaos = hz === 'chaos', extra = def.extra || [];
+    // the main hazard at full strength; "Everything" and a detailed map's extra hazards at a lighter touch
+    const has = k => hz === k || chaos || extra.includes(k), amtOf = k => hz === k ? 1 : 0.55, amt = chaos ? 0.55 : 1;
+    if (has('pillars')) {
+      const sp = hz === 'pillars' ? 22 : 30, off = rng.range(0, sp);
       for (let gy = M + off; gy < h - M; gy += sp) for (let gx = M + off; gx < w - M; gx += sp) {
         const cx = gx + rng.range(-3, 3), cy = gy + rng.range(-3, 3), r = rng.range(1.6, 2.8);
         let ok = true; disc(cx, cy, r + 4, i => { if (solid[i]) ok = false; });
-        if (ok) disc(cx, cy, r, i => { solid[i] = SOLID_WALL; });
+        if (ok) { disc(cx, cy, r, i => { solid[i] = SOLID_WALL; }); pillars.push({ x: cx, y: cy, r }); }
       }
     }
     if (hz === 'maze') {
@@ -178,22 +254,36 @@ const Maps = {
         }
       }
     }
-    if (hz === 'ice' || chaos) {
-      const n = Math.max(2, Math.round(area / 2200 * amt));
+    // boulders: a few overlapping discs make one rounded rock (the soft field smooths them together)
+    for (let k = 0; k < (def.rocks || 0); k++) {
+      const p = randLand(7); if (!p) continue;
+      const parts = [], n = rng.int(2, 4);
+      for (let q = 0; q < n; q++) parts.push({ x: p.x + 0.5 + rng.range(-2.2, 2.2), y: p.y + 0.5 + rng.range(-2.2, 2.2), r: rng.range(1.5, 3) });
+      let ok = true; for (const c of parts) disc(c.x, c.y, c.r + 3.5, i => { if (solid[i]) ok = false; });
+      if (!ok) continue;
+      for (const c of parts) { disc(c.x, c.y, c.r, i => { solid[i] = SOLID_WALL; }); pillars.push(c); }
+    }
+    if (has('ice')) {
+      const n = Math.max(2, Math.round(area / 2200 * amtOf('ice')));
       for (let k = 0; k < n; k++) { const p = randLand(2); if (p) disc(p.x, p.y, rng.range(4, 11), i => { if (!solid[i]) floor[i] = FLOOR_ICE; }); }
     }
-    if (hz === 'mud' || chaos) {
-      const n = Math.max(2, Math.round(area / 2400 * amt));
+    if (has('mud')) {
+      const n = Math.max(2, Math.round(area / 2400 * amtOf('mud')));
       for (let k = 0; k < n; k++) { const p = randLand(2); if (p) disc(p.x, p.y, rng.range(3.5, 9), i => { if (!solid[i]) floor[i] = FLOOR_MUD; }); }
     }
-    if (hz === 'boost' || chaos) {
-      const n = Math.max(3, Math.round(area / 1300 * amt));
+    if (has('boost')) {
+      const n = Math.max(3, Math.round(area / 1300 * amtOf('boost')));
       for (let k = 0; k < n; k++) {
         const p = randLand(2); if (!p) continue;
         map.pads.push({ x: p.x + 0.5, y: p.y + 0.5 });
         disc(p.x + 0.5, p.y + 0.5, 1.6, i => { if (!solid[i]) floor[i] = FLOOR_BOOST; });
       }
     }
+    // Soft edges: a smooth distance field of the real shape decides the drawn outline, wall sliding, and
+    // which cells a head can actually reach (only those stay claimable, so 100% is always possible).
+    const innerWall = new Uint8Array(N);
+    for (let i = 0; i < N; i++) innerWall[i] = shapeCell[i] && solid[i] === SOLID_WALL ? 1 : 0;
+    if (!def.lite) Maps.soften(map, inShape, shapeCell, pillars, null, innerWall);
     // Connectivity: keep only the largest connected land region so nobody spawns in a sealed pocket.
     {
       const seen = new Uint8Array(N), q = new Int32Array(N);
@@ -211,9 +301,11 @@ const Maps = {
         regions.push(cells);
         if (cells.length > bestSize) { bestSize = cells.length; best = cells; }
       }
-      for (const r of regions) if (r !== best) for (const c of r) { solid[c] = SOLID_WALL; floor[c] = 0; }
+      const cut = [];
+      for (const r of regions) if (r !== best) for (const c of r) { solid[c] = SOLID_WALL; floor[c] = 0; cut.push(c); }
+      if (cut.length && map.field) Maps.soften(map, inShape, shapeCell, pillars, cut, innerWall); // cut-off pockets become wall in the field too
     }
-    if (hz === 'portals' || chaos) {
+    if (has('portals')) {
       const pairs = chaos ? 2 : 3, cols = ['#00e1ff', '#ff5fa2', '#ffc83d'];
       for (let k = 0; k < pairs; k++) {
         let a = null, b = null;
@@ -224,7 +316,7 @@ const Maps = {
         if (a && b) map.portals.push({ ax: a.x + 0.5, ay: a.y + 0.5, bx: b.x + 0.5, by: b.y + 0.5, color: cols[k] });
       }
     }
-    if (hz === 'holes' || chaos) {
+    if (has('holes')) {
       const n = chaos ? 1 : clamp(Math.round(area / 9000), 1, 3);
       for (let k = 0; k < n; k++) {
         let p = null;

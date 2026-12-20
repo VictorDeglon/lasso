@@ -62,8 +62,40 @@ const Phys = {
     }
     return false;
   },
+  // Soft edges: the map's smooth distance field gives a cushion that bends you off the edge before you
+  // touch it, then a sliding contact on a curve with no cell corners to snag on.
   collide(p, map, sp) {
-    const r = C.HEAD_R, w = map.w, h = map.h, solid = map.solid;
+    if (!map.field) return this.collideCells(p, map, sp, C.HEAD_R);
+    const R = C.HEAD_R, CUSH = C.WALL_CUSHION;
+    let f = Maps.field(map, p.x, p.y);
+    if (f >= R + CUSH) return;
+    const e = 0.2, gx = Maps.field(map, p.x + e, p.y) - Maps.field(map, p.x - e, p.y), gy = Maps.field(map, p.x, p.y + e) - Maps.field(map, p.x, p.y - e);
+    const gl = Math.hypot(gx, gy);
+    if (gl < 1e-6) return this.collideCells(p, map, sp, 0.3);
+    const nx = gx / gl, ny = gy / gl, tx = -ny, ty = nx;
+    // cushion: approaching the edge, the inward part of your motion is eased out smoothly
+    const k = clamp((R + CUSH - f) / CUSH, 0, 1), vn = p.vx * nx + p.vy * ny;
+    if (vn < 0) { const cut = k * k; p.vx -= vn * nx * cut; p.vy -= vn * ny * cut; }
+    const en = p.ex * nx + p.ey * ny;
+    if (en < 0) { p.ex -= en * nx * k * 1.6; p.ey -= en * ny * k * 1.6; }
+    if (f < R) { // contact: slide out along the normal (a couple of steps, the field is not perfectly flat)
+      for (let it = 0; it < 3 && f < R; it++) { p.x += nx * (R - f); p.y += ny * (R - f); f = Maps.field(map, p.x, p.y); }
+    }
+    if (k > 0.2) { // keep gliding along the edge instead of stalling against it
+      let vt = p.vx * tx + p.vy * ty;
+      const minT = sp * C.WALL_GLIDE * Math.min(1, (k - 0.2) / 0.35);
+      if (Math.abs(vt) < minT) {
+        const hd = Math.cos(p.angle) * tx + Math.sin(p.angle) * ty;
+        const dir = Math.abs(hd) > 0.02 ? Math.sign(hd) : (Math.sign(vt) || 1);
+        p.vx += tx * (dir * minT - vt); p.vy += ty * (dir * minT - vt);
+      }
+    }
+    // backstop: the head centre never rests in a wall cell
+    const ci = (p.y | 0) * map.w + (p.x | 0);
+    if (map.solid[ci] === SOLID_WALL || p.x < 0 || p.y < 0 || p.x >= map.w || p.y >= map.h) this.collideCells(p, map, sp, 0.3);
+  },
+  collideCells(p, map, sp, r) {
+    const w = map.w, h = map.h, solid = map.solid;
     let hit = false, nxs = 0, nys = 0;
     for (let iter = 0; iter < 2; iter++) {
       const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r), y0 = Math.floor(p.y - r), y1 = Math.floor(p.y + r);
@@ -132,6 +164,7 @@ class World {
     this.humanRespawn = !!o.humanRespawn;
     this.objective = o.objective || null;
     this.botFactory = o.botFactory || null;
+    this.botCfg = o.botCfg || null;
     this.deathOrder = [];
     if (this.mode.teams) {
       for (let t = 0; t < this.mode.teams; t++) this.newFaction(TEAM_COLORS[t], TEAM_NAMES[t], 'solid');
@@ -209,11 +242,19 @@ class World {
     if (!this.mode.teams) this.clearFaction(p.fid);
   }
 
-  findSpawn(r) {
+  // Best of several open spots: the one farthest from everyone (humans count as closer than they are, so
+  // bots do not pile in around a player), well clear of other land.
+  findSpawn(r, openOnly) {
     const m = this.map, w = this.w, rng = this.rng;
+    const spread = (x, y) => {
+      let d = 1e9;
+      for (const q of this.players) if (q && q.alive) { const e = Math.sqrt(dist2(q.x, q.y, x, y)) * (q.human ? 0.6 : 1); if (e < d) d = e; }
+      return d;
+    };
     for (let pass = 0; pass < 4; pass++) {
       const minHead = [16, 10, 6, 0][pass];
-      for (let t = 0; t < 70; t++) {
+      let best = null, bestD = -1, found = 0;
+      for (let t = 0; t < 90 && found < 12; t++) {
         let x, y;
         if (this.mode.teams && this._spawnTeam !== undefined) {
           const half = this._spawnTeam === 0 ? [0.08, 0.42] : [0.58, 0.92];
@@ -233,18 +274,21 @@ class World {
           if (m.solid[i] || this.storm[i] || this.trail[i] || (pass < 3 && this.owner[i]) || (pass < 2 && m.floor[i])) { ok = false; break; }
         }
         if (!ok) continue;
-        if (minHead) for (const q of this.players) if (q && q.alive && dist2(q.x, q.y, x, y) < minHead * minHead) { ok = false; break; }
-        if (ok) return { x, y };
+        found++;
+        const d = spread(x, y);
+        if (d > bestD) { bestD = d; best = { x, y }; }
       }
+      if (best && (bestD >= minHead || pass === 3)) return best;
+      if (openOnly && pass === 2) return best; // nowhere free of land: let the caller wait
     }
     // last resort: any claimable cell
     for (let t = 0; t < 5000; t++) { const i = this.rng.int(0, this.N - 1); if (!m.solid[i] && !this.storm[i]) return { x: i % w + 0.5, y: ((i / w) | 0) + 0.5 }; }
     return { x: m.cx, y: m.cy };
   }
 
-  spawn(p) {
+  spawn(p, at) {
     const r = C.SPAWN_R + p.kit.spawnR;
-    let pos = null;
+    let pos = at || null;
     if (this.mode.teams) {
       const f = this.factions[p.fid];
       if (f.count > 30) { // respawn inside team land
@@ -258,7 +302,7 @@ class World {
       }
       this._spawnTeam = p.team;
     }
-    if (!pos) pos = this.findSpawn(r);
+    if (!pos) pos = this.findSpawn(r, false);
     this._spawnTeam = undefined;
     p.x = p.px = pos.x; p.y = p.py = pos.y;
     p.angle = p.target = this.rng.range(-Math.PI, Math.PI);
@@ -340,56 +384,44 @@ class World {
       else if (t !== p.pid) p.trailCells.push(i); // crossing someone's line without touching it: keep their mark
     }
   }
-  // A trail is only cut when a head really rides over it: the head's centre has to come within CUT_R of the
-  // line itself. Brushing past the edge of a cell the trail passes through is not enough.
+  // A trail is only cut when someone else's head runs right through it: the centre of their head has to
+  // cross the line this tick. Brushing alongside it, or touching it with the edge of a head, is not enough.
+  // Crossing your own trail is harmless.
   trailHits() {
-    const ps = this.players, R2 = C.CUT_R * C.CUT_R;
+    const ps = this.players;
     for (const v of ps) {
       if (!v || !v.alive || !v.outside) continue;
       const tp = v.trailPts; let x0 = v.x, y0 = v.y, x1 = v.x, y1 = v.y;
       for (let k = 0; k < tp.length; k += 2) { const x = tp[k], y = tp[k + 1]; if (x !== x) continue; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      v.tb = [x0 - 1, y0 - 1, x1 + 1, y1 + 1];
+      v.tb = [x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5];
     }
     for (const p of ps) {
       if (!p || !p.alive) continue;
-      const x = p.x, y = p.y;
+      const sx = p.px, sy = p.py, x = p.x, y = p.y, mv = dist2(sx, sy, x, y);
+      if (!(mv > 1e-8) || mv > 4) continue; // no step, or a jump (portal, respawn)
+      const bx0 = Math.min(sx, x), by0 = Math.min(sy, y), bx1 = Math.max(sx, x), by1 = Math.max(sy, y);
       for (const v of ps) {
         if (!p.alive) break;
-        if (!v || !v.alive || !v.outside || v.trailPts.length < 2) continue;
-        if (v !== p && v.fid === p.fid) continue; // teammates share land and never cut each other
-        const b = v.tb; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
-        const tp = v.trailPts;
-        let end = tp.length;
-        if (v === p) {
-          // skip the freshest stretch of your own trail, measured back along the line from the head
-          let len = Math.hypot(x - tp[end - 2], y - tp[end - 1]);
-          while (end >= 4 && len < C.SELF_GAP) {
-            const ax = tp[end - 4], bx = tp[end - 2];
-            if (ax === ax && bx === bx) len += Math.hypot(bx - ax, tp[end - 1] - tp[end - 3]);
-            end -= 2;
-          }
-          if (len < C.SELF_GAP || end < 4) continue;
-          if (this.nearLine(tp, end, x, y, R2, null)) this.kill(p, p, 'self');
-          continue;
-        }
-        if (!this.nearLine(tp, end, x, y, R2, v)) continue;
+        if (!v || v === p || !v.alive || !v.outside || v.trailPts.length < 2) continue;
+        if (v.fid === p.fid) continue; // teammates share land and never cut each other
+        const b = v.tb; if (bx1 < b[0] || bx0 > b[2] || by1 < b[1] || by0 > b[3]) continue;
+        if (!this.crossesTrail(v, sx, sy, x, y)) continue;
         if (v.fx.aegis > 0) {
           if ((v.blockT || 0) < this.time) { v.blockT = this.time + 0.6; this.events.push({ type: 'block', pid: v.pid, by: p.pid, x, y }); }
         } else this.kill(v, p, 'cut');
       }
     }
   }
-  nearLine(tp, end, x, y, R2, live) {
-    for (let k = 0; k + 3 < end; k += 2) {
+  // does the step (sx,sy)->(x,y) cross v's trail, including the live stretch up to v's head?
+  crossesTrail(v, sx, sy, x, y) {
+    const tp = v.trailPts, n = tp.length;
+    for (let k = 0; k + 3 < n; k += 2) {
       const ax = tp[k], ay = tp[k + 1], bx = tp[k + 2], by = tp[k + 3];
       if (ax !== ax || bx !== bx) continue;
-      if (segDist2(x, y, ax, ay, bx, by) <= R2) return true;
+      if (segCross(sx, sy, x, y, ax, ay, bx, by)) return true;
     }
-    if (live) {
-      const ax = tp[end - 2], ay = tp[end - 1];
-      if (ax === ax && segDist2(x, y, ax, ay, live.x, live.y) <= R2) return true;
-    }
-    return false;
+    const ax = tp[n - 2], ay = tp[n - 1];
+    return ax === ax && segCross(sx, sy, x, y, ax, ay, v.x, v.y);
   }
 
   capture(p) {
@@ -606,7 +638,10 @@ class World {
       if (!p || p.alive || p.gone || p.respawnT < 0) continue;
       p.respawnT -= dt;
       if (p.respawnT <= 0) {
-        if (p.isBot && this.modeId === 'classic' && this.botFactory) {
+        // Live arenas only bring a bot back where there is open ground, so the leader can still reach 100%.
+        let pos = null;
+        if (this.mode.persistent) { pos = this.findSpawn(C.SPAWN_R + p.kit.spawnR, true); if (!pos) { p.respawnT = 2; continue; } }
+        if (p.isBot && (this.modeId === 'classic' || this.mode.persistent) && this.botFactory) {
           const spec = this.botFactory(this, p);
           if (spec) Object.assign(p, { name: spec.name, color: spec.color, skin: spec.skin, trailFx: spec.trailFx, tier: spec.tier, personality: spec.personality, nemesis: spec.nemesis || null, speedMul: (BOT_TIERS[spec.tier] || BOT_TIERS.pro).speed, title: spec.title || '' });
           p.ability.id = spec && spec.ability ? spec.ability : p.ability.id;
@@ -614,7 +649,7 @@ class World {
           p.stats = { kills: 0, captures: 0, cells: 0, stolen: 0, maxPct: 0, bestCombo: 0, powerups: 0, abilities: 0, deaths: 0, score: 0, bestRank: 99, lifeStart: 0, longestLife: 0, killedBy: null, nemesisKills: 0 };
           this.events.push({ type: 'rename', pid: p.pid });
         }
-        this.spawn(p);
+        this.spawn(p, pos);
       }
     }
     // stats
@@ -704,6 +739,11 @@ class World {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0) end = 'time';
     }
+    if (m.persistent) { // anyone, bot or player, who owns the whole arena wins it; nothing else ends it
+      for (const p of ps) if (p.alive && this.factions[p.fid].count / this.claimable >= m.win) { end = 'domination'; this.winner = p.pid; break; }
+      if (end) this.finish(end);
+      return;
+    }
     if (m.win && !this.humanRespawn) {
       for (const p of humans) if (p.alive && this.factions[p.fid].count / this.claimable >= m.win) end = 'domination';
     }
@@ -727,7 +767,7 @@ class World {
       const alive = this.players.filter(p => p && !p.gone && p.alive).sort((a, b) => this.factions[b.fid].count - this.factions[a.fid].count).map(p => p.pid);
       order = alive.concat(this.deathOrder.slice().reverse().filter((v, i, a) => a.indexOf(v) === i && !alive.includes(v)));
     } else order = rk.filter(r => r.pid).map(r => r.pid);
-    this.result = { reason, ranking: rk, order, winnerTeam: this.mode.teams ? rk[0].team : -1 };
+    this.result = { reason, ranking: rk, order, winnerTeam: this.mode.teams ? rk[0].team : -1, winner: this.winner || 0 };
     this.events.push({ type: 'over', reason });
   }
 }

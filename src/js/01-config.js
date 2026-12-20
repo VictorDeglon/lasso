@@ -10,27 +10,28 @@ const C = {
   BOOST: 1.75, BOOST_T: 1.0,
   SURGE: 1.4, FROST: 0.6, DASH: 1.9,
   SPAWN_R: 3.3,
-  WALL_GLIDE: 0.42,   // minimum fraction of speed kept while sliding on a wall
+  WALL_GLIDE: 0.5,    // minimum fraction of speed kept while sliding on a wall
+  WALL_CUSHION: 0.8,
+  MAP_SIZE: 200,      // base arena width in cells before the shape adjustment  // cells before the edge where the soft border starts easing you off it
   SELF_GRACE: 4,      // most recent own trail cells bots treat as safe
-  CUT_R: 0.4,         // a head cuts a trail only when its centre comes this close to the line itself
-  SELF_GAP: 2.6,      // length of your own freshest trail that can never cut you
   TRAIL_W: 0.95,      // drawn trail width (cells)
   WIND: 5.5,          // jetstream push (cells/second)
   NET_HZ: 20,
-  PROTOCOL: 3,
+  PROTOCOL: 4,
 };
 
 const SOLID_WALL = 1, SOLID_HOLE = 2;
 const FLOOR_ICE = 1, FLOOR_MUD = 2, FLOOR_BOOST = 3;
 
 const MODES = {
-  classic: { id: 'classic', name: 'Classic', blurb: 'One life. Grow until you own 90% of the map.', timer: 0, respawn: false, botRespawn: true, clearOnDeath: true, win: 0.9, players: 14, size: 1 },
-  blitz:   { id: 'blitz', name: 'Blitz', blurb: '2:30 on the clock. Respawn on death. Most land wins.', timer: 150, respawn: true, botRespawn: true, clearOnDeath: true, players: 12, size: 0.9 },
-  royale:  { id: 'royale', name: 'Royale', blurb: 'The storm closes in. No respawns. Be the last loop standing.', timer: 240, respawn: false, botRespawn: false, clearOnDeath: true, zone: true, players: 14, size: 1 },
-  teams:   { id: 'teams', name: 'Teams', blurb: 'Two crews share their land. Cut the other side down.', timer: 180, respawn: true, botRespawn: true, clearOnDeath: false, teams: 2, players: 10, size: 1 },
-  duel:    { id: 'duel', name: 'Duel', blurb: 'You against one rival on a small map. Two minutes.', timer: 120, respawn: false, botRespawn: false, clearOnDeath: true, players: 2, size: 0.55 },
+  arena:   { id: 'arena', name: 'Arenas', blurb: 'Three live arenas that never stop. Drop into one, and own 100% to win it.', timer: 0, respawn: false, botRespawn: true, clearOnDeath: true, win: 0.999, persistent: true, players: 14, size: 1 },
+  classic: { id: 'classic', name: 'Classic', blurb: 'One life. Grow until you own 90% of the map.', timer: 0, respawn: false, botRespawn: true, clearOnDeath: true, win: 0.9, players: 18, size: 1 },
+  blitz:   { id: 'blitz', name: 'Blitz', blurb: '2:30 on the clock. Respawn on death. Most land wins.', timer: 150, respawn: true, botRespawn: true, clearOnDeath: true, players: 16, size: 0.9 },
+  royale:  { id: 'royale', name: 'Royale', blurb: 'The storm closes in. No respawns. Be the last loop standing.', timer: 240, respawn: false, botRespawn: false, clearOnDeath: true, zone: true, players: 18, size: 1 },
+  teams:   { id: 'teams', name: 'Teams', blurb: 'Two crews share their land. Cut the other side down.', timer: 180, respawn: true, botRespawn: true, clearOnDeath: false, teams: 2, players: 14, size: 1 },
+  duel:    { id: 'duel', name: 'Duel', blurb: 'You against one rival on a small map. Two minutes.', timer: 120, respawn: false, botRespawn: false, clearOnDeath: true, players: 2, size: 0.5 },
 };
-const MODE_ORDER = ['classic', 'blitz', 'royale', 'teams', 'duel'];
+const MODE_ORDER = ['arena', 'classic', 'blitz', 'royale', 'teams', 'duel'];
 const TEAM_COLORS = ['#ff5a6e', '#3d8bff', '#3ddc97', '#ffc83d'];
 const TEAM_NAMES = ['Crimson', 'Cobalt', 'Mint', 'Gold'];
 
@@ -73,6 +74,23 @@ const BOT_TIERS = {
   elite:   { name: 'Elite',   react: 0.17, noise: 0.06, safety: 1.40, margin: 0.55, aggro: 1.05, depth: [8, 22],  width: [6, 18],  maxTrail: 160, aware: 34, ability: 0.8,  speed: 1.0,  blunder: 0.004 },
   warlord: { name: 'Warlord', react: 0.12, noise: 0.04, safety: 1.50, margin: 0.65, aggro: 1.2,  depth: [10, 26], width: [8, 22],  maxTrail: 200, aware: 42, ability: 1.0,  speed: 1.04, blunder: 0.0 },
 };
+// Settings -> world.botCfg. Difficulty picks the tiers (see Game.tierWeights) and sharpens them;
+// aggression decides how readily bots go for cuts and how many may chase one target at once.
+const BOT_SKILL = {
+  chill:  { react: 1.25, noise: 1.3, blunder: 1.6, aware: 0.85 },
+  normal: { react: 1, noise: 1, blunder: 1, aware: 1 },
+  spicy:  { react: 0.88, noise: 0.8, blunder: 0.6, aware: 1.1 },
+  brutal: { react: 0.75, noise: 0.6, blunder: 0.25, aware: 1.2 },
+};
+const BOT_AGGRO = {
+  calm:   { aggro: 0.7, hunters: 1 },
+  normal: { aggro: 1, hunters: 2 },
+  fierce: { aggro: 1.3, hunters: 3 },
+};
+function botConfig(st) {
+  const a = BOT_SKILL[st.difficulty] || BOT_SKILL.normal, b = BOT_AGGRO[st.botAggro] || BOT_AGGRO.normal;
+  return Object.assign({}, a, b);
+}
 const PERSONALITIES = {
   balanced: { depth: 1, safety: 1, aggro: 1, noise: 1 },
   greedy:   { depth: 1.4, safety: 0.86, aggro: 0.8, noise: 1 },

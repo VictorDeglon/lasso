@@ -205,7 +205,7 @@ class Host {
   constructor(game, code) {
     this.game = game; this.code = code;
     this.clients = new Map();
-    this.settings = { mode: 'blitz', map: 'first-loop', bots: 6, fair: true };
+    this.settings = { mode: 'blitz', map: 'first-loop', bots: 8, fair: true };
     this.state = 'lobby';
     this.sent = new Map(); // pid -> {ver, len}
     this.metaVer = 0; this.metaSent = -1; this.puKey = '';
@@ -227,15 +227,30 @@ class Host {
     cl.link.acceptOffer(sdp).then(ans => this.tracker.answer(ws, peer, offerId, ans)).catch(() => this.drop(cl, 'failed'));
     setTimeout(() => { if (this.clients.get(peer) === cl && !cl.link.isOpen) this.drop(cl, 'failed'); }, 20000);
   }
-  // nearby party: a phone's packed offer arrives by QR or text; returns the packed answer to show back
-  async acceptLocal(text) {
-    const d = Sig.unpack(text);
-    if (!d || d.type !== 'offer') throw new Error('badcode');
+  // Nearby party, captain first: the captain shows a code (an offer made for the next phone), that phone
+  // scans it and shows its answer, and the captain scans the answer back. One spare offer is kept ready.
+  async localOffer(fresh) {
+    const pn = this.pendingNear;
+    if (pn && !fresh && this.clients.get(pn.cl.id) === pn.cl && performance.now() - pn.t < 4 * 60 * 1000) return pn.code;
+    if (pn) { this.pendingNear = null; this.drop(pn.cl, 'expired'); }
     if ([...this.clients.values()].filter(c => c.profile).length >= 7) throw new Error('full');
     const id = 'near-' + Math.random().toString(36).slice(2, 8);
     const cl = this.addLink(id, NET.LAN_ICE);
-    try { const ans = await cl.link.acceptOffer(d, 1500); setTimeout(() => { if (this.clients.get(id) === cl && !cl.link.isOpen) this.drop(cl, 'failed'); }, 90000); return { cl, code: Sig.pack(ans) }; }
-    catch (e) { this.drop(cl, 'failed'); throw e; }
+    try {
+      const code = Sig.pack(await cl.link.makeOffer(1500));
+      this.pendingNear = { cl, code, t: performance.now() };
+      return code;
+    } catch (e) { this.drop(cl, 'failed'); throw e; }
+  }
+  async acceptLocalAnswer(text) {
+    const d = Sig.unpack(text);
+    if (!d || d.type !== 'answer') throw new Error('badcode');
+    const pn = this.pendingNear;
+    if (!pn || this.clients.get(pn.cl.id) !== pn.cl) throw new Error('gone');
+    await pn.cl.link.acceptAnswer(d);
+    this.pendingNear = null;
+    setTimeout(() => { if (this.clients.get(pn.cl.id) === pn.cl && !pn.cl.link.isOpen) this.drop(pn.cl, 'failed'); }, 30000);
+    return pn.cl;
   }
   // also used by nearby parties, where the offer arrives by QR code instead of a tracker
   addLink(id, ice) {
@@ -542,16 +557,14 @@ class NetClient {
     if (!offers.length) return this.game.onNet('error', { e: 'rtc' });
     if (this.tracker) this.tracker.sendOffers(offers);
   }
-  // nearby party: make one offer and return it packed for a QR code
-  async localOffer() {
+  // nearby party: answer the captain's scanned code; returns our answer packed for a QR code
+  async localJoin(text) {
+    const d = Sig.unpack(text);
+    if (!d || d.type !== 'offer') throw new Error('badcode');
+    const old = this.links.get('near'); if (old) old.close();
     const lk = this.makeLink(NET.LAN_ICE);
     this.links.set('near', lk);
-    return Sig.pack(await lk.makeOffer(1500));
-  }
-  async localAnswer(text) {
-    const d = Sig.unpack(text), lk = this.links.get('near');
-    if (!d || d.type !== 'answer' || !lk) throw new Error('badcode');
-    await lk.acceptAnswer(d);
+    return Sig.pack(await lk.acceptOffer(d, 1500));
   }
   makeLink(ice) {
     const lk = new Link({

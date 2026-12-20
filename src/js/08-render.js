@@ -1,4 +1,22 @@
 // ---------- canvas renderer: arena, territories, trails, heads, effects ----------
+const DECALS = { playmat: 'plus', glacier: 'flake', magma: 'crack', jungle: 'tuft', dunes: 'ripple', synth: 'chip', abyss: 'bubble', cosmos: 'twinkle', sakura: 'petal', candy: 'sprinkle' };
+function decal(P, kind, x, y, r) {
+  const a = r.range(0, TAU), s = r.range(0.75, 1.25), c = Math.cos(a) * s, n = Math.sin(a) * s;
+  const L = (x0, y0, x1, y1) => { P.moveTo(x + x0 * c - y0 * n, y + x0 * n + y0 * c); P.lineTo(x + x1 * c - y1 * n, y + x1 * n + y1 * c); };
+  switch (kind) {
+    case 'plus': L(-0.25, 0, 0.25, 0); L(0, -0.25, 0, 0.25); break;
+    case 'flake': for (let k = 0; k < 3; k++) { const b = k * Math.PI / 3, u = Math.cos(b) * 0.32, v = Math.sin(b) * 0.32; L(-u, -v, u, v); } break;
+    case 'crack': P.moveTo(x - 0.6 * c, y - 0.6 * n); P.lineTo(x - 0.15 * c + 0.2 * n, y - 0.15 * n - 0.2 * c); P.lineTo(x + 0.2 * c - 0.15 * n, y + 0.2 * n + 0.15 * c); P.lineTo(x + 0.65 * c + 0.1 * n, y + 0.65 * n - 0.1 * c); break;
+    case 'tuft': P.moveTo(x - 0.22, y + 0.2); P.lineTo(x - 0.32, y - 0.18); P.moveTo(x, y + 0.2); P.lineTo(x + 0.02, y - 0.32); P.moveTo(x + 0.22, y + 0.2); P.lineTo(x + 0.34, y - 0.16); break;
+    case 'ripple': P.moveTo(x - 0.55, y + 0.1); P.quadraticCurveTo(x, y - 0.3, x + 0.55, y + 0.1); break;
+    case 'chip': P.rect(x - 0.18, y - 0.18, 0.36, 0.36); break;
+    case 'bubble': { const rr = r.range(0.14, 0.32); P.moveTo(x + rr, y); P.arc(x, y, rr, 0, TAU); break; }
+    case 'twinkle': L(-0.18, 0, 0.18, 0); L(0, -0.18, 0, 0.18); break;
+    case 'petal': P.moveTo(x + 0.3 * c, y + 0.3 * n); P.ellipse(x, y, 0.3 * s, 0.14 * s, a, 0, TAU); break;
+    case 'sprinkle': L(-0.22, 0, 0.22, 0); break;
+  }
+}
+
 const Contour = {
   // Marching squares over cell centres; returns closed loops of [x,y,...] in cell units,
   // oriented so the filled side is on the right (clockwise on screen).
@@ -38,6 +56,84 @@ const Contour = {
       if (pts.length >= 6) loops.push(pts);
     }
     return loops;
+  },
+  // Marching squares on a sampled field (K samples per cell) with the crossing interpolated along each
+  // edge, so the outline follows the smooth shape rather than cell steps. Returns loops in cell units.
+  iso(F, W, H, K, thr) {
+    const S = W * 2 + 4, key = (a, b) => b * S + a, next = new Map();
+    const inn = (i, j) => (i >= 0 && j >= 0 && i < W && j < H && F[j * W + i] >= thr) ? 1 : 0;
+    for (let j = -1; j < H; j++) for (let i = -1; i < W; i++) {
+      const tl = inn(i, j), tr = inn(i + 1, j), br = inn(i + 1, j + 1), bl = inn(i, j + 1);
+      const c = tl * 8 + tr * 4 + br * 2 + bl;
+      if (c === 0 || c === 15) continue;
+      const a = 2 * i + 2, b = 2 * j + 2; // offset by 2 so the -1 row/column keys stay positive
+      const T = key(a + 1, b), R = key(a + 2, b + 1), B = key(a + 1, b + 2), L = key(a, b + 1);
+      switch (c) {
+        case 1: next.set(L, B); break; case 2: next.set(B, R); break; case 3: next.set(L, R); break;
+        case 4: next.set(R, T); break; case 5: next.set(R, T); next.set(L, B); break; case 6: next.set(B, T); break;
+        case 7: next.set(L, T); break; case 8: next.set(T, L); break; case 9: next.set(T, B); break;
+        case 10: next.set(T, L); next.set(B, R); break; case 11: next.set(T, R); break; case 12: next.set(R, L); break;
+        case 13: next.set(R, B); break; case 14: next.set(B, L); break;
+      }
+    }
+    const val = (i, j) => (i >= 0 && j >= 0 && i < W && j < H) ? F[j * W + i] : -1e3;
+    const pos = (k, out) => {
+      const a = k % S - 2, b = Math.floor(k / S) - 2; // a,b in half-sample units
+      let x0, y0, x1, y1;
+      if (a & 1) { x0 = (a - 1) / 2; x1 = x0 + 1; y0 = y1 = b / 2; } else { x0 = x1 = a / 2; y0 = (b - 1) / 2; y1 = y0 + 1; }
+      const f0 = val(x0, y0), f1 = val(x1, y1), t = f1 !== f0 ? clamp((thr - f0) / (f1 - f0), 0, 1) : 0.5;
+      out.push((x0 + (x1 - x0) * t + 0.5) / K, (y0 + (y1 - y0) * t + 0.5) / K);
+    };
+    const loops = [];
+    for (const s of Array.from(next.keys())) {
+      if (!next.has(s)) continue;
+      const pts = [];
+      let k = s, guard = 0;
+      while (k !== undefined && guard++ < 400000) {
+        pos(k, pts);
+        const n = next.get(k); next.delete(k); k = n;
+        if (k === s) break;
+      }
+      if (pts.length >= 8) loops.push(pts);
+    }
+    return loops;
+  },
+  // Smooth outline of one faction's land: sample ownership twice per cell, blur it (about 0.7 cells) and
+  // trace the 0.5 level. Stair-stepped diagonals become clean curves and corners round off, while straight
+  // borders stay where they are. Where two factions touch, their blurred fields add up to 1, so both
+  // outlines land on exactly the same line: no gaps or overlaps between neighbours.
+  blob(own, w, f, x0, y0, x1, y1) {
+    const P = 3, K = 2, bx = x0 - P, by = y0 - P;
+    const W = (x1 - x0 + 1 + 2 * P) * K, H = (y1 - y0 + 1 + 2 * P) * K, n = W * H;
+    let a = this._a, b = this._b;
+    if (!a || a.length < n) { a = this._a = new Float32Array(n); b = this._b = new Float32Array(n); }
+    a.fill(0, 0, n);
+    for (let cy = y0; cy <= y1; cy++) {
+      const row = cy * w, sy = (cy - by) * K;
+      for (let cx = x0; cx <= x1; cx++) if (own[row + cx] === f) { const i = sy * W + (cx - bx) * K; a[i] = a[i + 1] = a[i + W] = a[i + W + 1] = 1; }
+    }
+    // two passes of a 1-4-6-4-1 binomial along each axis (the padding keeps the taps inside the box)
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < H; y++) {
+        const r = y * W;
+        b[r] = b[r + 1] = b[r + W - 2] = b[r + W - 1] = 0;
+        for (let x = 2; x < W - 2; x++) { const i = r + x; b[i] = (6 * a[i] + 4 * (a[i - 1] + a[i + 1]) + a[i - 2] + a[i + 2]) * 0.0625; }
+      }
+      for (let x = 0; x < W; x++) { a[x] = a[x + W] = a[n - W + x] = a[n - 2 * W + x] = 0; }
+      for (let y = 2; y < H - 2; y++) {
+        const r = y * W;
+        for (let x = 0; x < W; x++) { const i = r + x; a[i] = (6 * b[i] + 4 * (b[i - W] + b[i + W]) + b[i - 2 * W] + b[i + 2 * W]) * 0.0625; }
+      }
+    }
+    const loops = this.iso(a, W, H, K, 0.5);
+    for (const l of loops) for (let i = 0; i < l.length; i += 2) { l[i] += bx; l[i + 1] += by; }
+    return loops;
+  },
+  area(l) { let a = 0; for (let i = 0, n = l.length; i < n; i += 2) { const j = (i + 2) % n; a += l[i] * l[j + 1] - l[j] * l[i + 1]; } return a / 2; },
+  raw(loops) {
+    const path = new Path2D();
+    for (const l of loops) { path.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]); path.closePath(); }
+    return path;
   },
   chaikin(p, iters) {
     for (let it = 0; it < iters; it++) {
@@ -186,18 +282,50 @@ class Renderer {
     this.voidMask = vd;
     // Everything is kept as vector paths and drawn per frame, culled to the view, so it stays sharp at any zoom.
     const F = { depth: 1.1 };
-    F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 3, 2.2);
+    if (m.field) {
+      // Soft outline: the field's zero line. Loops that wind like the biggest one bound land; the rest
+      // are holes in it (pillars, maze walls, a donut's middle) and are drawn as raised walls.
+      const loops = Contour.iso(m.field, m.fw, m.fh, Maps.FK, 0);
+      let big = 0; for (const l of loops) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big)) big = a; }
+      const outer = loops.filter(l => Contour.area(l) * big > 0), inner = loops.filter(l => Contour.area(l) * big <= 0 && Math.abs(Contour.area(l)) > 0.3);
+      F.land = Contour.raw(outer);
+      F.softWalls = inner.length ? Contour.raw(inner) : null;
+      // territory may round over the edge a touch, never further
+      const lip = Contour.iso(m.field, m.fw, m.fh, Maps.FK, -0.32);
+      let big2 = 0; for (const l of lip) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big2)) big2 = a; }
+      F.clip = Contour.raw(lip.filter(l => Contour.area(l) * big2 > 0));
+    } else F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 3, 2.2);
     const ice = Contour.trace(w, h, i => m.floor[i] === FLOOR_ICE, 0, 0, w - 1, h - 1);
     F.ice = ice.length ? Contour.path(ice, 2) : null;
     const mud = Contour.trace(w, h, i => m.floor[i] === FLOOR_MUD, 0, 0, w - 1, h - 1);
     F.mud = mud.length ? Contour.path(mud, 2) : null;
     F.dots = [];
     if (F.mud) { const r = new RNG(m.def.seed); for (let k = 0; k < w * h / 40; k++) { const x = r.next() * w, y = r.next() * h, rad = r.range(0.25, 0.6); if (m.floor[(y | 0) * w + (x | 0)] === FLOOR_MUD) F.dots.push(x, y, rad); } }
-    const wallLoops = Contour.trace(w, h, i => m.solid[i] === SOLID_WALL && !vd[i], 0, 0, w - 1, h - 1);
-    F.walls = wallLoops.length ? Contour.path(wallLoops, 2) : null;
+    // floor details: small theme marks (tufts, cracks, sprinkles...) in chunks, so only what is on screen is drawn
+    F.decals = new Map(); F.decalCS = 32;
+    {
+      const r = new RNG((m.def.seed || 1) ^ 0x5eed), kind = DECALS[m.def.theme] || 'plus';
+      let land = 0; for (let i = 0; i < w * h; i++) if (!m.solid[i]) land++;
+      const n = Math.round(land / (m.def.detail ? 13 : 32));
+      for (let k = 0, tries = 0; k < n && tries < n * 4; tries++) {
+        const x = r.range(1, w - 1), y = r.range(1, h - 1), i = (y | 0) * w + (x | 0);
+        if (m.solid[i] || m.floor[i]) continue;
+        if (m.field && Maps.field(m, x, y) < 0.8) continue;
+        k++;
+        const key = ((y / F.decalCS) | 0) * 1000 + ((x / F.decalCS) | 0);
+        let path = F.decals.get(key); if (!path) F.decals.set(key, path = new Path2D());
+        decal(path, kind, x, y, r);
+      }
+    }
+    if (m.field) F.walls = F.softWalls;
+    else {
+      const wallLoops = Contour.trace(w, h, i => m.solid[i] === SOLID_WALL && !vd[i], 0, 0, w - 1, h - 1);
+      F.walls = wallLoops.length ? Contour.path(wallLoops, 2) : null;
+    }
     F.c = {
       side: shade(th.floorB, th.dark ? -0.35 : -0.28), side2: shade(th.floorB, th.dark ? -0.2 : -0.14),
       edge: shade(th.floorB, th.dark ? -0.45 : -0.32), mudDot: shade(th.mud, -0.18), wallEdge: shade(th.wall, -0.35),
+      decal: th.dark ? shade(th.floorB, 0.22) : shade(th.floorB, -0.09),
     };
     this.floorPaths = F;
   }
@@ -216,6 +344,13 @@ class Renderer {
       for (let x = x0 - (x0 % 2); x <= x1; x += 2) { g.moveTo(x, y0); g.lineTo(x, y1); }
       for (let y = y0 - (y0 % 2); y <= y1; y += 2) { g.moveTo(x0, y); g.lineTo(x1, y); }
       g.stroke();
+    }
+    if (F.decals.size) {
+      const cs = F.decalCS;
+      g.strokeStyle = F.c.decal; g.fillStyle = F.c.decal; g.lineWidth = 0.13; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let cy = Math.floor(y0 / cs); cy <= Math.floor(y1 / cs); cy++) for (let cx = Math.floor(x0 / cs); cx <= Math.floor(x1 / cs); cx++) {
+        const p = F.decals.get(cy * 1000 + cx); if (p) g.stroke(p);
+      }
     }
     if (F.ice) {
       g.fillStyle = th.ice; g.fill(F.ice);
@@ -296,8 +431,14 @@ class Renderer {
     const fa = world.factions[f];
     if (!fa || fa.count <= 0 || fa.maxX < 0) { this.paths.delete(f); return; }
     const own = world.owner;
-    const loops = Contour.trace(world.w, world.h, i => own[i] === f, fa.minX, fa.minY, fa.maxX, fa.maxY);
-    this.paths.set(f, Contour.path(loops, 3, 1.9));
+    const loops = Contour.blob(own, world.w, f, fa.minX, fa.minY, fa.maxX, fa.maxY), path = new Path2D();
+    for (let l of loops) {
+      l = Contour.chaikin(l, 2); // the iso line has a point every half cell; this takes the last edge off it
+      path.moveTo(l[0], l[1]);
+      for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
+      path.closePath();
+    }
+    this.paths.set(f, path);
   }
 
   onEvents(events, world, meId, audio) {
@@ -332,7 +473,7 @@ class Renderer {
           if (near) this.deathFx(e.x, e.y, e.color, p ? p.deathFx : 'pop');
           if (e.pid === meId) { this.cam.shake = 1; this.flash = 0.5; this.flashColor = '#ff5a6e'; if (audio) audio.death(); }
           else if (e.by === meId) { this.fx.popup(e.x, e.y - 1, 'Cut!', '#ff5fa2', true); this.cam.shake = Math.min(1, this.cam.shake + 0.4); if (audio) audio.kill(); }
-          else if (near && audio) audio.distantPop();
+          else if (near && audio) audio.distantPop(me ? clamp((e.x - me.x) / 25, -1, 1) : 0);
           break;
         }
         case 'powerup': {
@@ -469,7 +610,9 @@ class Renderer {
   }
 
   drawTerritories(g, world, z) {
-    const depth = 0.42;
+    const depth = 0.42, F = this.floorPaths;
+    g.save();
+    if (F.clip) g.clip(F.clip, 'evenodd');
     g.save(); g.translate(0, depth);
     for (const [f, path] of this.paths) {
       const fa = world.factions[f]; if (!fa) continue;
@@ -494,6 +637,7 @@ class Renderer {
       }
       g.lineWidth = Math.max(0.09, 1.6 / z); g.strokeStyle = s && s.sig ? shade(s.b, -0.2) : shade(fa.color, -0.55); g.stroke(path);
     }
+    g.restore();
   }
 
   drawStorm(g, world, view) {

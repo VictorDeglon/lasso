@@ -4,7 +4,7 @@ const SIG_SALT = 'lasso|loop-it|claim-it|' + C.PROTOCOL;
 const MAX_LEVEL = 60;
 
 const UNLOCKS = {
-  modes: { classic: 1, blitz: 1, duel: 2, royale: 3, teams: 5 },
+  modes: { arena: 1, classic: 1, blitz: 1, duel: 2, royale: 3, teams: 5 },
   daily: 3, lab: 8, perkSlots: [4, 12, 25],
 };
 const LOGIN_REWARDS = [{ coins: 60 }, { coins: 90 }, { basic: 1 }, { coins: 140 }, { gems: 6 }, { coins: 220 }, { deluxe: 1 }];
@@ -25,7 +25,7 @@ function newSave() {
     ach: {}, season: { id: -1, xp: 0, claimed: [] }, nemeses: [], streak: { day: '', count: 0 },
     capsules: { basic: 1, deluxe: 0 }, pity: 0,
     daily: { day: '', best: 0, tries: 0 }, shop: { day: '', bought: [] },
-    settings: { sfx: 0.8, music: 0.45, musicOn: true, haptics: true, controls: 'float', leftHanded: false, quality: 'auto', stickSize: 1, difficulty: 'normal', reducedMotion: false, twoFinger: true },
+    settings: { sfx: 0.8, music: 0.45, musicOn: true, haptics: true, controls: 'float', leftHanded: false, quality: 'auto', stickSize: 1, stickLook: 'faint', difficulty: 'normal', botAggro: 'normal', arenaBots: 14, reducedMotion: false, twoFinger: true },
     lastSeen: Date.now(), flags: {},
   };
 }

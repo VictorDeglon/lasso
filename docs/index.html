@@ -186,6 +186,22 @@ input, textarea { font: inherit; user-select: text; -webkit-user-select: text; }
 .board .r span { overflow: hidden; text-overflow: ellipsis; }
 .board .r.me { color: var(--sun); }
 .board .r.nem span { color: var(--gum); }
+button.board { pointer-events: auto; text-align: left; font: inherit; font-weight: 900; font-size: 12.5px; border: 0; cursor: pointer; touch-action: manipulation; }
+.board .bh { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: rgba(255,255,255,.62); padding-bottom: 2px; }
+.board .rows { display: flex; flex-direction: column; gap: 3px; }
+.board.is-open .rows { max-height: min(52vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+.board .r.out { opacity: .45; }
+.board .more { font-size: 11px; color: var(--sun); padding-top: 2px; }
+.panel.arenas { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.arena { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--chalk); }
+.arena.is-shown { box-shadow: inset 0 0 0 3px var(--sun); }
+.arena .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--sun); font-size: 17px; }
+.arena .t1 { font-weight: 900; font-size: 15.5px; line-height: 1.15; }
+.arena .t2 { font-size: 12.5px; color: var(--ink-soft); font-weight: 700; }
+.arena .lead-pct { display: grid; grid-template-columns: 10px auto; grid-template-rows: auto auto; column-gap: 5px; align-items: center; font-size: 12.5px; font-weight: 800; text-align: right; max-width: 34vw; }
+.arena .lead-pct i { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--ink); }
+.arena .lead-pct span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena .lead-pct b { grid-column: 1 / -1; font-size: 15px; }
 .meter { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; }
 .meter .pct { font-size: 38px; line-height: 1; }
 .meter .sub { font-size: 14px; color: var(--chalk); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 2px 0 var(--ink); }
@@ -215,10 +231,16 @@ input, textarea { font: inherit; user-select: text; -webkit-user-select: text; }
 .center-msg small { display: block; font-size: 16px; margin-top: 8px; color: var(--chalk); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 2px 0 var(--ink); }
 .center-msg.is-pop { animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
-.banner { position: absolute; left: 50%; top: calc(108px + var(--safe-t)); transform: translateX(-50%); background: var(--gum); color: var(--chalk); border: 3px solid var(--ink); border-radius: 14px; padding: 8px 14px; font-size: 14px; box-shadow: 0 3px 0 var(--ink); white-space: nowrap; animation: pop .35s cubic-bezier(.2,1.6,.4,1); max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
-.stick { position: fixed; left: -60px; top: -60px; width: 120px; height: 120px; margin: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.55); background: rgba(32,18,58,.16); opacity: 0; transition: opacity .12s; pointer-events: none; z-index: 4; }
-.stick.on { opacity: 1; }
-.stick-knob { position: absolute; left: 34px; top: 34px; width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.9); border: 3px solid var(--ink); }
+.banner { position: absolute; left: 50%; top: calc(108px + var(--safe-t)); transform: translateX(-50%); background: var(--gum); color: var(--chalk); border: 3px solid var(--ink); border-radius: 14px; padding: 8px 14px; font-size: 14px; box-shadow: 0 3px 0 var(--ink); animation: pop .35s cubic-bezier(.2,1.6,.4,1); width: max-content; max-width: min(92vw, 460px); text-align: center; line-height: 1.3; text-wrap: balance; }
+@media (max-width: 560px) { .banner { top: calc(196px + var(--safe-t)); font-size: 13px; } }
+.stick { --r: 50px; position: fixed; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); background: none; opacity: 0; transition: opacity .35s ease; pointer-events: none; z-index: 4; }
+.stick.on { opacity: .8; transition-duration: .1s; }
+.stick.on.idle { opacity: .32; transition-duration: .6s; }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: rgba(255,255,255,.62); box-shadow: 0 1px 5px rgba(20,10,38,.3); }
+.stick--bold { border: 3px solid rgba(255,255,255,.55); background: rgba(32,18,58,.16); }
+.stick--bold.on, .stick--bold.on.idle { opacity: 1; }
+.stick--bold .stick-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; background: rgba(255,255,255,.9); border: 3px solid var(--ink); box-shadow: none; }
+.stick--hidden { display: none; }
 .hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(130px + var(--safe-b)); max-width: min(92vw, 460px); text-align: center; color: var(--ink); background: var(--chalk); border: 3px solid var(--ink); border-radius: 16px; padding: 8px 14px; box-shadow: 0 4px 0 var(--ink); font-size: 15px; pointer-events: none; animation: hint 2.4s ease-in-out infinite; }
 @keyframes hint { 50% { opacity: .55; } }
 
@@ -289,6 +311,11 @@ input, textarea { font: inherit; user-select: text; -webkit-user-select: text; }
 .scanbox { position: relative; display: grid; place-items: center; min-height: 0; border-radius: 16px; overflow: hidden; }
 .scanbox:has(video) { aspect-ratio: 1; background: #000; border: 3px solid var(--ink); }
 .scanvid { width: 100%; height: 100%; object-fit: cover; }
+.scanner { display: flex; flex-direction: column; gap: 8px; }
+.camgate { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 18px 14px; border: 3px dashed rgba(32,18,58,.28); border-radius: 16px; background: rgba(255,255,255,.82); width: 100%; box-sizing: border-box; }
+.camgate p { margin: 0; font-weight: 700; color: var(--ink-soft); max-width: 34ch; }
+.scanmsg { text-align: center; margin: 0; min-height: 0; }
+.scanmsg:empty { display: none; }
 .scanframe { position: absolute; inset: 16%; border: 4px solid var(--sun); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0,0,0,.28); pointer-events: none; }
 .paste summary { cursor: pointer; font-weight: 800; padding: 4px 0; }
 .sigpaste { width: 100%; margin: 6px 0; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 12px; font: 600 12px/1.3 ui-monospace, Menlo, monospace; resize: vertical; }
@@ -306,7 +333,7 @@ input, textarea { font: inherit; user-select: text; -webkit-user-select: text; }
 <noscript><p style="color:#fff;font:700 18px sans-serif;padding:24px">LASSO needs JavaScript turned on.</p></noscript>
 <script>(() => {
 'use strict';
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 // ---- 00-util.js ----
 // ---------- math, random, color, time helpers (no DOM) ----------
 const TAU = Math.PI * 2;
@@ -385,6 +412,13 @@ function dayNumber(d = new Date()) { return Math.floor((Date.UTC(d.getFullYear()
 function weekNumber(d = new Date()) { return Math.floor((dayNumber(d) + 3) / 7); }
 
 function ordinal(n) { const v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+// proper crossing of segments AB and CD (touching end to end counts; lying along each other does not)
+function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+  if (d1 === 0 && d2 === 0) return false;
+  return ((d1 <= 0 && d2 >= 0) || (d1 >= 0 && d2 <= 0)) && ((d3 <= 0 && d4 >= 0) || (d3 >= 0 && d4 <= 0));
+}
 function segDist2(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax + dx * t - px, ey = ay + dy * t - py; return ex * ex + ey * ey; }
 
 // ---- 01-config.js ----
@@ -400,27 +434,28 @@ const C = {
   BOOST: 1.75, BOOST_T: 1.0,
   SURGE: 1.4, FROST: 0.6, DASH: 1.9,
   SPAWN_R: 3.3,
-  WALL_GLIDE: 0.42,   // minimum fraction of speed kept while sliding on a wall
+  WALL_GLIDE: 0.5,    // minimum fraction of speed kept while sliding on a wall
+  WALL_CUSHION: 0.8,
+  MAP_SIZE: 200,      // base arena width in cells before the shape adjustment  // cells before the edge where the soft border starts easing you off it
   SELF_GRACE: 4,      // most recent own trail cells bots treat as safe
-  CUT_R: 0.4,         // a head cuts a trail only when its centre comes this close to the line itself
-  SELF_GAP: 2.6,      // length of your own freshest trail that can never cut you
   TRAIL_W: 0.95,      // drawn trail width (cells)
   WIND: 5.5,          // jetstream push (cells/second)
   NET_HZ: 20,
-  PROTOCOL: 3,
+  PROTOCOL: 4,
 };
 
 const SOLID_WALL = 1, SOLID_HOLE = 2;
 const FLOOR_ICE = 1, FLOOR_MUD = 2, FLOOR_BOOST = 3;
 
 const MODES = {
-  classic: { id: 'classic', name: 'Classic', blurb: 'One life. Grow until you own 90% of the map.', timer: 0, respawn: false, botRespawn: true, clearOnDeath: true, win: 0.9, players: 14, size: 1 },
-  blitz:   { id: 'blitz', name: 'Blitz', blurb: '2:30 on the clock. Respawn on death. Most land wins.', timer: 150, respawn: true, botRespawn: true, clearOnDeath: true, players: 12, size: 0.9 },
-  royale:  { id: 'royale', name: 'Royale', blurb: 'The storm closes in. No respawns. Be the last loop standing.', timer: 240, respawn: false, botRespawn: false, clearOnDeath: true, zone: true, players: 14, size: 1 },
-  teams:   { id: 'teams', name: 'Teams', blurb: 'Two crews share their land. Cut the other side down.', timer: 180, respawn: true, botRespawn: true, clearOnDeath: false, teams: 2, players: 10, size: 1 },
-  duel:    { id: 'duel', name: 'Duel', blurb: 'You against one rival on a small map. Two minutes.', timer: 120, respawn: false, botRespawn: false, clearOnDeath: true, players: 2, size: 0.55 },
+  arena:   { id: 'arena', name: 'Arenas', blurb: 'Three live arenas that never stop. Drop into one, and own 100% to win it.', timer: 0, respawn: false, botRespawn: true, clearOnDeath: true, win: 0.999, persistent: true, players: 14, size: 1 },
+  classic: { id: 'classic', name: 'Classic', blurb: 'One life. Grow until you own 90% of the map.', timer: 0, respawn: false, botRespawn: true, clearOnDeath: true, win: 0.9, players: 18, size: 1 },
+  blitz:   { id: 'blitz', name: 'Blitz', blurb: '2:30 on the clock. Respawn on death. Most land wins.', timer: 150, respawn: true, botRespawn: true, clearOnDeath: true, players: 16, size: 0.9 },
+  royale:  { id: 'royale', name: 'Royale', blurb: 'The storm closes in. No respawns. Be the last loop standing.', timer: 240, respawn: false, botRespawn: false, clearOnDeath: true, zone: true, players: 18, size: 1 },
+  teams:   { id: 'teams', name: 'Teams', blurb: 'Two crews share their land. Cut the other side down.', timer: 180, respawn: true, botRespawn: true, clearOnDeath: false, teams: 2, players: 14, size: 1 },
+  duel:    { id: 'duel', name: 'Duel', blurb: 'You against one rival on a small map. Two minutes.', timer: 120, respawn: false, botRespawn: false, clearOnDeath: true, players: 2, size: 0.5 },
 };
-const MODE_ORDER = ['classic', 'blitz', 'royale', 'teams', 'duel'];
+const MODE_ORDER = ['arena', 'classic', 'blitz', 'royale', 'teams', 'duel'];
 const TEAM_COLORS = ['#ff5a6e', '#3d8bff', '#3ddc97', '#ffc83d'];
 const TEAM_NAMES = ['Crimson', 'Cobalt', 'Mint', 'Gold'];
 
@@ -463,6 +498,23 @@ const BOT_TIERS = {
   elite:   { name: 'Elite',   react: 0.17, noise: 0.06, safety: 1.40, margin: 0.55, aggro: 1.05, depth: [8, 22],  width: [6, 18],  maxTrail: 160, aware: 34, ability: 0.8,  speed: 1.0,  blunder: 0.004 },
   warlord: { name: 'Warlord', react: 0.12, noise: 0.04, safety: 1.50, margin: 0.65, aggro: 1.2,  depth: [10, 26], width: [8, 22],  maxTrail: 200, aware: 42, ability: 1.0,  speed: 1.04, blunder: 0.0 },
 };
+// Settings -> world.botCfg. Difficulty picks the tiers (see Game.tierWeights) and sharpens them;
+// aggression decides how readily bots go for cuts and how many may chase one target at once.
+const BOT_SKILL = {
+  chill:  { react: 1.25, noise: 1.3, blunder: 1.6, aware: 0.85 },
+  normal: { react: 1, noise: 1, blunder: 1, aware: 1 },
+  spicy:  { react: 0.88, noise: 0.8, blunder: 0.6, aware: 1.1 },
+  brutal: { react: 0.75, noise: 0.6, blunder: 0.25, aware: 1.2 },
+};
+const BOT_AGGRO = {
+  calm:   { aggro: 0.7, hunters: 1 },
+  normal: { aggro: 1, hunters: 2 },
+  fierce: { aggro: 1.3, hunters: 3 },
+};
+function botConfig(st) {
+  const a = BOT_SKILL[st.difficulty] || BOT_SKILL.normal, b = BOT_AGGRO[st.botAggro] || BOT_AGGRO.normal;
+  return Object.assign({}, a, b);
+}
 const PERSONALITIES = {
   balanced: { depth: 1, safety: 1, aggro: 1, noise: 1 },
   greedy:   { depth: 1.4, safety: 0.86, aggro: 0.8, noise: 1 },
@@ -563,42 +615,42 @@ const WIND_DIRS = [null, [1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-
 // Curated maps. `lvl` is the player level that unlocks it.
 const MAPS = [
   { id: 'first-loop',   name: 'First Loop',    shape: 'square',   theme: 'playmat', hazard: 'none',    lvl: 1 },
-  { id: 'round-table',  name: 'Round Table',   shape: 'circle',   theme: 'playmat', hazard: 'none',    lvl: 1 },
-  { id: 'honeycomb',    name: 'Honeycomb',     shape: 'hexagon',  theme: 'dunes',   hazard: 'none',    lvl: 2 },
-  { id: 'frostbite',    name: 'Frostbite',     shape: 'circle',   theme: 'glacier', hazard: 'ice',     lvl: 3 },
-  { id: 'mudslide',     name: 'Mudslide',      shape: 'blob',     theme: 'jungle',  hazard: 'mud',     lvl: 4 },
+  { id: 'round-table',  name: 'Round Table',   shape: 'circle',   theme: 'playmat', hazard: 'none',    rocks: 5, detail: true, lvl: 1 },
+  { id: 'honeycomb',    name: 'Honeycomb',     shape: 'hexagon',  theme: 'dunes',   hazard: 'none',    extra: ['mud'], rocks: 4, detail: true, lvl: 2 },
+  { id: 'frostbite',    name: 'Frostbite',     shape: 'circle',   theme: 'glacier', hazard: 'ice',     extra: ['pillars'], rocks: 3, detail: true, lvl: 3 },
+  { id: 'mudslide',     name: 'Mudslide',      shape: 'blob',     theme: 'jungle',  hazard: 'mud',     extra: ['boost'], rocks: 6, detail: true, lvl: 4 },
   { id: 'the-donut',    name: 'The Donut',     shape: 'ring',     theme: 'candy',   hazard: 'none',    lvl: 5 },
   { id: 'crossroads',   name: 'Crossroads',    shape: 'cross',    theme: 'playmat', hazard: 'boost',   lvl: 6 },
-  { id: 'sweetheart',   name: 'Sweetheart',    shape: 'heart',    theme: 'sakura',  hazard: 'none',    lvl: 7 },
+  { id: 'sweetheart',   name: 'Sweetheart',    shape: 'heart',    theme: 'sakura',  hazard: 'none',    extra: ['ice'], rocks: 2, detail: true, lvl: 7 },
   { id: 'wormhole',     name: 'Wormhole',      shape: 'square',   theme: 'synth',   hazard: 'portals', lvl: 8 },
   { id: 'event-horizon',name: 'Event Horizon', shape: 'circle',   theme: 'cosmos',  hazard: 'holes',   lvl: 10 },
-  { id: 'forge',        name: 'The Forge',     shape: 'diamond',  theme: 'magma',   hazard: 'pillars', lvl: 11 },
-  { id: 'archipelago',  name: 'Archipelago',   shape: 'islands',  theme: 'abyss',   hazard: 'none',    lvl: 12 },
-  { id: 'clockwork',    name: 'Clockwork',     shape: 'gear',     theme: 'dunes',   hazard: 'pillars', lvl: 13 },
-  { id: 'four-leaf',    name: 'Four Leaf',     shape: 'clover',   theme: 'jungle',  hazard: 'boost',   lvl: 14 },
+  { id: 'forge',        name: 'The Forge',     shape: 'diamond',  theme: 'magma',   hazard: 'pillars', extra: ['mud'], rocks: 4, detail: true, lvl: 11 },
+  { id: 'archipelago',  name: 'Archipelago',   shape: 'islands',  theme: 'abyss',   hazard: 'none',    rocks: 5, detail: true, lvl: 12 },
+  { id: 'clockwork',    name: 'Clockwork',     shape: 'gear',     theme: 'dunes',   hazard: 'pillars', extra: ['boost'], detail: true, lvl: 13 },
+  { id: 'four-leaf',    name: 'Four Leaf',     shape: 'clover',   theme: 'jungle',  hazard: 'boost',   extra: ['mud', 'ice'], rocks: 3, detail: true, lvl: 14 },
   { id: 'dumbbell',     name: 'Tug of War',    shape: 'dumbbell', theme: 'candy',   hazard: 'none',    lvl: 15 },
-  { id: 'starfall',     name: 'Starfall',      shape: 'star',     theme: 'cosmos',  hazard: 'portals', lvl: 17 },
+  { id: 'starfall',     name: 'Starfall',      shape: 'star',     theme: 'cosmos',  hazard: 'portals', extra: ['ice'], detail: true, lvl: 17 },
   { id: 'black-ice',    name: 'Black Ice',     shape: 'square',   theme: 'glacier', hazard: 'chaos',   lvl: 18 },
   { id: 'bowtie',       name: 'Bowtie',        shape: 'bowtie',   theme: 'synth',   hazard: 'boost',   lvl: 20 },
   { id: 'crescent',     name: 'Night Tide',    shape: 'crescent', theme: 'abyss',   hazard: 'holes',   lvl: 22 },
-  { id: 'pinball',      name: 'Pinball',       shape: 'circle',   theme: 'candy',   hazard: 'pillars', lvl: 24 },
+  { id: 'pinball',      name: 'Pinball',       shape: 'circle',   theme: 'candy',   hazard: 'pillars', extra: ['boost'], detail: true, lvl: 24 },
   { id: 'labyrinth',    name: 'Labyrinth',     shape: 'square',   theme: 'dunes',   hazard: 'maze',    lvl: 26 },
   { id: 'singularity',  name: 'Singularity',   shape: 'ring',     theme: 'cosmos',  hazard: 'holes',   lvl: 28 },
   { id: 'cinder-maze',  name: 'Cinder Maze',   shape: 'hexagon',  theme: 'magma',   hazard: 'maze',    lvl: 30 },
   { id: 'chaos-engine', name: 'Chaos Engine',  shape: 'blob',     theme: 'synth',   hazard: 'chaos',   lvl: 32 },
   // map types
-  { id: 'gold-coast',   name: 'Gold Coast',    shape: 'blob',     theme: 'dunes',   hazard: 'none',    type: 'gold',   lvl: 4 },
+  { id: 'gold-coast',   name: 'Gold Coast',    shape: 'blob',     theme: 'dunes',   hazard: 'none',    type: 'gold',   rocks: 6, detail: true, lvl: 4 },
   { id: 'lights-out',   name: 'Lights Out',    shape: 'circle',   theme: 'abyss',   hazard: 'none',    type: 'night',  lvl: 6 },
-  { id: 'tailwind',     name: 'Tailwind',      shape: 'square',   theme: 'glacier', hazard: 'none',    type: 'wind',   lvl: 9 },
+  { id: 'tailwind',     name: 'Tailwind',      shape: 'square',   theme: 'glacier', hazard: 'none',    type: 'wind',   rocks: 4, detail: true, lvl: 9 },
   { id: 'nitro',        name: 'Nitro',         shape: 'ring',     theme: 'synth',   hazard: 'boost',   type: 'turbo',  lvl: 11 },
   { id: 'pinata',       name: 'Pinata',        shape: 'heart',    theme: 'candy',   hazard: 'none',    type: 'arcade', lvl: 13 },
-  { id: 'continent',    name: 'The Continent', shape: 'clover',   theme: 'jungle',  hazard: 'mud',     type: 'mega',   lvl: 16 },
+  { id: 'continent',    name: 'The Continent', shape: 'clover',   theme: 'jungle',  hazard: 'mud',     type: 'mega',   extra: ['ice', 'pillars'], rocks: 8, detail: true, lvl: 16 },
   { id: 'haunted',      name: 'Haunted Maze',  shape: 'square',   theme: 'cosmos',  hazard: 'maze',    type: 'night',  lvl: 19 },
-  { id: 'monsoon',      name: 'Monsoon',       shape: 'hexagon',  theme: 'jungle',  hazard: 'holes',   type: 'wind',   lvl: 21 },
+  { id: 'monsoon',      name: 'Monsoon',       shape: 'hexagon',  theme: 'jungle',  hazard: 'holes',   type: 'wind',   extra: ['mud'], detail: true, lvl: 21 },
   { id: 'el-dorado',    name: 'El Dorado',     shape: 'star',     theme: 'magma',   hazard: 'pillars', type: 'gold',   lvl: 23 },
   { id: 'hyperloop',    name: 'Hyperloop',     shape: 'dumbbell', theme: 'synth',   hazard: 'portals', type: 'turbo',  lvl: 25 },
   { id: 'carnival',     name: 'Carnival',      shape: 'gear',     theme: 'candy',   hazard: 'boost',   type: 'arcade', lvl: 27 },
-  { id: 'pangaea',      name: 'Pangaea',       shape: 'islands',  theme: 'dunes',   hazard: 'none',    type: 'mega',   lvl: 29 },
+  { id: 'pangaea',      name: 'Pangaea',       shape: 'islands',  theme: 'dunes',   hazard: 'none',    type: 'mega',   extra: ['mud', 'boost'], rocks: 8, detail: true, lvl: 29 },
 ];
 
 function dailyDef(d = new Date()) {
@@ -611,7 +663,82 @@ function dailyDef(d = new Date()) {
   };
 }
 
+// Squared Euclidean distance transform (Felzenszwalb & Huttenlocher), one dimension at a time.
+function edt1d(f, n, d, v, z) {
+  let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+  for (let q = 1; q < n; q++) {
+    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+    k++; v[k] = q; z[k] = s; z[k + 1] = 1e20;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+}
+// grid: 0 on feature samples, 1e20 elsewhere; returns squared distances to the nearest feature
+function edt2d(grid, W, H) {
+  const n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) f[y] = grid[y * W + x]; edt1d(f, H, d, v, z); for (let y = 0; y < H; y++) grid[y * W + x] = d[y]; }
+  for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) f[x] = grid[y * W + x]; edt1d(f, W, d, v, z); for (let x = 0; x < W; x++) grid[y * W + x] = d[x]; }
+  return grid;
+}
+
 const Maps = {
+  FK: 2, // field samples per cell
+  // field value (signed distance to the nearest wall edge, in cells) at a world point, bilinear
+  field(map, x, y) {
+    const K = this.FK, W = map.fw, H = map.fh, F = map.field;
+    let fx = x * K - 0.5, fy = y * K - 0.5;
+    if (fx < 0) fx = 0; else if (fx > W - 1.001) fx = W - 1.001;
+    if (fy < 0) fy = 0; else if (fy > H - 1.001) fy = H - 1.001;
+    const ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, i = iy * W + ix;
+    return (F[i] * (1 - tx) + F[i + 1] * tx) * (1 - ty) + (F[i + W] * (1 - tx) + F[i + W + 1] * tx) * ty;
+  },
+  soften(map, inShape, shapeCell, pillars, cut, innerWall) {
+    const K = this.FK, w = map.w, h = map.h, W = w * K, H = h * K, FN = W * H, solid = map.solid;
+    const cutSet = cut ? new Set(cut) : null;
+    const wall = new Uint8Array(FN);
+    const pilCell = new Uint8Array(w * h);
+    for (const pl of pillars) for (let y = Math.floor(pl.y - pl.r - 1); y <= pl.y + pl.r + 1; y++) for (let x = Math.floor(pl.x - pl.r - 1); x <= pl.x + pl.r + 1; x++) if (x >= 0 && y >= 0 && x < w && y < h) pilCell[y * w + x] = 1;
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+      const i = cy * w + cx;
+      // the shape edge: evaluate the real shape per sample only where the cell is next to the edge
+      let edge = false;
+      for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= w || y >= h || shapeCell[y * w + x] !== shapeCell[i]) { edge = true; break; } }
+      const inner = innerWall[i] && !pilCell[i]; // maze walls (pillars are drawn as true circles below)
+      for (let sy = 0; sy < K; sy++) for (let sx = 0; sx < K; sx++) {
+        const px = cx + (sx + 0.5) / K, py = cy + (sy + 0.5) / K, f = (cy * K + sy) * W + cx * K + sx;
+        let isWall = edge ? !inShape(px, py) : !shapeCell[i];
+        if (!isWall && (inner || (cutSet && cutSet.has(i)))) isWall = true;
+        if (!isWall && pilCell[i]) for (const pl of pillars) if ((px - pl.x) ** 2 + (py - pl.y) ** 2 <= pl.r * pl.r) { isWall = true; break; }
+        wall[f] = isWall ? 1 : 0;
+      }
+    }
+    // signed distance in cells: positive on land, negative inside walls; the edge sits half a sample off each sample
+    const dIn = new Float64Array(FN), dOut = new Float64Array(FN);
+    for (let f = 0; f < FN; f++) { dIn[f] = wall[f] ? 0 : 1e20; dOut[f] = wall[f] ? 1e20 : 0; }
+    edt2d(dIn, W, H); edt2d(dOut, W, H);
+    let F = new Float32Array(FN);
+    for (let f = 0; f < FN; f++) F[f] = wall[f] ? -(Math.sqrt(dOut[f]) - 0.5) / K : (Math.sqrt(dIn[f]) - 0.5) / K;
+    // two light binomial passes take the half-cell sampling steps out of the curve
+    const T = new Float32Array(FN);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const f = y * W + x, l = x > 0 ? F[f - 1] : F[f], r = x < W - 1 ? F[f + 1] : F[f]; T[f] = (l + 2 * F[f] + r) / 4; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const f = y * W + x, u = y > 0 ? T[f - W] : T[f], d = y < H - 1 ? T[f + W] : T[f]; F[f] = (u + 2 * T[f] + d) / 4; }
+    }
+    map.field = F; map.fw = W; map.fh = H;
+    // a cell stays land only if a head centre can get into it; anything the field opens up becomes land
+    const R = C.HEAD_R;
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+      const i = cy * w + cx;
+      if (solid[i] === SOLID_HOLE) continue;
+      let best = -1e9;
+      const c = this.field(map, cx + 0.5, cy + 0.5);
+      if (c > R + 0.8) best = c;
+      else if (c > -1.2) for (let a = 0; a < 5 && best < R; a++) for (let b = 0; b < 5; b++) { const v = this.field(map, cx + 0.1 + a * 0.2, cy + 0.1 + b * 0.2); if (v > best) best = v; }
+      solid[i] = best >= R ? 0 : SOLID_WALL;
+      if (solid[i]) map.floor[i] = 0;
+    }
+  },
   build(def) {
     const seed = def.seed >>> 0;
     const rng = new RNG(seed ^ 0xa5a5);
@@ -620,13 +747,12 @@ const Maps = {
     for (let i = 0; i < 48; i++) for (let j = 0; j < 48; j++) if (shapeFn((i + 0.5) / 24 - 1, (j + 0.5) / 24 - 1)) inside++;
     const frac = Math.max(0.15, inside / 2304);
     const type = MAP_TYPES[def.type] ? def.type : 'standard';
-    const side = clamp(Math.round((def.size || 150) * (type === 'mega' ? 1.45 : 1) / Math.sqrt(frac)), 40, 340);
+    const side = clamp(Math.round((def.size || C.MAP_SIZE) * (type === 'mega' ? 1.45 : 1) / Math.sqrt(frac)), 40, 420);
     const M = 3, w = side + M * 2, h = side + M * 2, N = w * h;
     const solid = new Uint8Array(N).fill(SOLID_WALL), floor = new Uint8Array(N);
-    for (let y = M; y < h - M; y++) for (let x = M; x < w - M; x++) {
-      const u = ((x - M + 0.5) / side) * 2 - 1, v = ((y - M + 0.5) / side) * 2 - 1;
-      if (shapeFn(u, v)) solid[y * w + x] = 0;
-    }
+    const inShape = (px, py) => px > M && py > M && px < w - M && py < h - M && shapeFn(((px - M) / side) * 2 - 1, ((py - M) / side) * 2 - 1);
+    for (let y = M; y < h - M; y++) for (let x = M; x < w - M; x++) if (inShape(x + 0.5, y + 0.5)) solid[y * w + x] = 0;
+    const shapeCell = solid.map(v => v ? 0 : 1), pillars = [];
     const map = { def, type, w, h, side, solid, floor, holes: [], portals: [], pads: [], theme: THEMES[def.theme] || THEMES.playmat, name: def.name || '',
       night: type === 'night', speed: type === 'turbo' ? 1.3 : 1, turn: type === 'turbo' ? 1.25 : 1, puRate: type === 'arcade' ? 3 : 1, gold: null, wind: null, lanes: [] };
     const land = (x, y) => x >= 0 && y >= 0 && x < w && y < h && solid[y * w + x] === 0;
@@ -647,13 +773,15 @@ const Maps = {
         if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) fn(y * w + x, x, y);
       }
     };
-    const hz = def.hazard || 'none', chaos = hz === 'chaos', amt = chaos ? 0.55 : 1;
-    if (hz === 'pillars' || chaos) {
-      const sp = chaos ? 30 : 22, off = rng.range(0, sp);
+    const hz = def.hazard || 'none', chaos = hz === 'chaos', extra = def.extra || [];
+    // the main hazard at full strength; "Everything" and a detailed map's extra hazards at a lighter touch
+    const has = k => hz === k || chaos || extra.includes(k), amtOf = k => hz === k ? 1 : 0.55, amt = chaos ? 0.55 : 1;
+    if (has('pillars')) {
+      const sp = hz === 'pillars' ? 22 : 30, off = rng.range(0, sp);
       for (let gy = M + off; gy < h - M; gy += sp) for (let gx = M + off; gx < w - M; gx += sp) {
         const cx = gx + rng.range(-3, 3), cy = gy + rng.range(-3, 3), r = rng.range(1.6, 2.8);
         let ok = true; disc(cx, cy, r + 4, i => { if (solid[i]) ok = false; });
-        if (ok) disc(cx, cy, r, i => { solid[i] = SOLID_WALL; });
+        if (ok) { disc(cx, cy, r, i => { solid[i] = SOLID_WALL; }); pillars.push({ x: cx, y: cy, r }); }
       }
     }
     if (hz === 'maze') {
@@ -667,22 +795,36 @@ const Maps = {
         }
       }
     }
-    if (hz === 'ice' || chaos) {
-      const n = Math.max(2, Math.round(area / 2200 * amt));
+    // boulders: a few overlapping discs make one rounded rock (the soft field smooths them together)
+    for (let k = 0; k < (def.rocks || 0); k++) {
+      const p = randLand(7); if (!p) continue;
+      const parts = [], n = rng.int(2, 4);
+      for (let q = 0; q < n; q++) parts.push({ x: p.x + 0.5 + rng.range(-2.2, 2.2), y: p.y + 0.5 + rng.range(-2.2, 2.2), r: rng.range(1.5, 3) });
+      let ok = true; for (const c of parts) disc(c.x, c.y, c.r + 3.5, i => { if (solid[i]) ok = false; });
+      if (!ok) continue;
+      for (const c of parts) { disc(c.x, c.y, c.r, i => { solid[i] = SOLID_WALL; }); pillars.push(c); }
+    }
+    if (has('ice')) {
+      const n = Math.max(2, Math.round(area / 2200 * amtOf('ice')));
       for (let k = 0; k < n; k++) { const p = randLand(2); if (p) disc(p.x, p.y, rng.range(4, 11), i => { if (!solid[i]) floor[i] = FLOOR_ICE; }); }
     }
-    if (hz === 'mud' || chaos) {
-      const n = Math.max(2, Math.round(area / 2400 * amt));
+    if (has('mud')) {
+      const n = Math.max(2, Math.round(area / 2400 * amtOf('mud')));
       for (let k = 0; k < n; k++) { const p = randLand(2); if (p) disc(p.x, p.y, rng.range(3.5, 9), i => { if (!solid[i]) floor[i] = FLOOR_MUD; }); }
     }
-    if (hz === 'boost' || chaos) {
-      const n = Math.max(3, Math.round(area / 1300 * amt));
+    if (has('boost')) {
+      const n = Math.max(3, Math.round(area / 1300 * amtOf('boost')));
       for (let k = 0; k < n; k++) {
         const p = randLand(2); if (!p) continue;
         map.pads.push({ x: p.x + 0.5, y: p.y + 0.5 });
         disc(p.x + 0.5, p.y + 0.5, 1.6, i => { if (!solid[i]) floor[i] = FLOOR_BOOST; });
       }
     }
+    // Soft edges: a smooth distance field of the real shape decides the drawn outline, wall sliding, and
+    // which cells a head can actually reach (only those stay claimable, so 100% is always possible).
+    const innerWall = new Uint8Array(N);
+    for (let i = 0; i < N; i++) innerWall[i] = shapeCell[i] && solid[i] === SOLID_WALL ? 1 : 0;
+    if (!def.lite) Maps.soften(map, inShape, shapeCell, pillars, null, innerWall);
     // Connectivity: keep only the largest connected land region so nobody spawns in a sealed pocket.
     {
       const seen = new Uint8Array(N), q = new Int32Array(N);
@@ -700,9 +842,11 @@ const Maps = {
         regions.push(cells);
         if (cells.length > bestSize) { bestSize = cells.length; best = cells; }
       }
-      for (const r of regions) if (r !== best) for (const c of r) { solid[c] = SOLID_WALL; floor[c] = 0; }
+      const cut = [];
+      for (const r of regions) if (r !== best) for (const c of r) { solid[c] = SOLID_WALL; floor[c] = 0; cut.push(c); }
+      if (cut.length && map.field) Maps.soften(map, inShape, shapeCell, pillars, cut, innerWall); // cut-off pockets become wall in the field too
     }
-    if (hz === 'portals' || chaos) {
+    if (has('portals')) {
       const pairs = chaos ? 2 : 3, cols = ['#00e1ff', '#ff5fa2', '#ffc83d'];
       for (let k = 0; k < pairs; k++) {
         let a = null, b = null;
@@ -713,7 +857,7 @@ const Maps = {
         if (a && b) map.portals.push({ ax: a.x + 0.5, ay: a.y + 0.5, bx: b.x + 0.5, by: b.y + 0.5, color: cols[k] });
       }
     }
-    if (hz === 'holes' || chaos) {
+    if (has('holes')) {
       const n = chaos ? 1 : clamp(Math.round(area / 9000), 1, 3);
       for (let k = 0; k < n; k++) {
         let p = null;
@@ -822,8 +966,40 @@ const Phys = {
     }
     return false;
   },
+  // Soft edges: the map's smooth distance field gives a cushion that bends you off the edge before you
+  // touch it, then a sliding contact on a curve with no cell corners to snag on.
   collide(p, map, sp) {
-    const r = C.HEAD_R, w = map.w, h = map.h, solid = map.solid;
+    if (!map.field) return this.collideCells(p, map, sp, C.HEAD_R);
+    const R = C.HEAD_R, CUSH = C.WALL_CUSHION;
+    let f = Maps.field(map, p.x, p.y);
+    if (f >= R + CUSH) return;
+    const e = 0.2, gx = Maps.field(map, p.x + e, p.y) - Maps.field(map, p.x - e, p.y), gy = Maps.field(map, p.x, p.y + e) - Maps.field(map, p.x, p.y - e);
+    const gl = Math.hypot(gx, gy);
+    if (gl < 1e-6) return this.collideCells(p, map, sp, 0.3);
+    const nx = gx / gl, ny = gy / gl, tx = -ny, ty = nx;
+    // cushion: approaching the edge, the inward part of your motion is eased out smoothly
+    const k = clamp((R + CUSH - f) / CUSH, 0, 1), vn = p.vx * nx + p.vy * ny;
+    if (vn < 0) { const cut = k * k; p.vx -= vn * nx * cut; p.vy -= vn * ny * cut; }
+    const en = p.ex * nx + p.ey * ny;
+    if (en < 0) { p.ex -= en * nx * k * 1.6; p.ey -= en * ny * k * 1.6; }
+    if (f < R) { // contact: slide out along the normal (a couple of steps, the field is not perfectly flat)
+      for (let it = 0; it < 3 && f < R; it++) { p.x += nx * (R - f); p.y += ny * (R - f); f = Maps.field(map, p.x, p.y); }
+    }
+    if (k > 0.2) { // keep gliding along the edge instead of stalling against it
+      let vt = p.vx * tx + p.vy * ty;
+      const minT = sp * C.WALL_GLIDE * Math.min(1, (k - 0.2) / 0.35);
+      if (Math.abs(vt) < minT) {
+        const hd = Math.cos(p.angle) * tx + Math.sin(p.angle) * ty;
+        const dir = Math.abs(hd) > 0.02 ? Math.sign(hd) : (Math.sign(vt) || 1);
+        p.vx += tx * (dir * minT - vt); p.vy += ty * (dir * minT - vt);
+      }
+    }
+    // backstop: the head centre never rests in a wall cell
+    const ci = (p.y | 0) * map.w + (p.x | 0);
+    if (map.solid[ci] === SOLID_WALL || p.x < 0 || p.y < 0 || p.x >= map.w || p.y >= map.h) this.collideCells(p, map, sp, 0.3);
+  },
+  collideCells(p, map, sp, r) {
+    const w = map.w, h = map.h, solid = map.solid;
     let hit = false, nxs = 0, nys = 0;
     for (let iter = 0; iter < 2; iter++) {
       const x0 = Math.floor(p.x - r), x1 = Math.floor(p.x + r), y0 = Math.floor(p.y - r), y1 = Math.floor(p.y + r);
@@ -892,6 +1068,7 @@ class World {
     this.humanRespawn = !!o.humanRespawn;
     this.objective = o.objective || null;
     this.botFactory = o.botFactory || null;
+    this.botCfg = o.botCfg || null;
     this.deathOrder = [];
     if (this.mode.teams) {
       for (let t = 0; t < this.mode.teams; t++) this.newFaction(TEAM_COLORS[t], TEAM_NAMES[t], 'solid');
@@ -969,11 +1146,19 @@ class World {
     if (!this.mode.teams) this.clearFaction(p.fid);
   }
 
-  findSpawn(r) {
+  // Best of several open spots: the one farthest from everyone (humans count as closer than they are, so
+  // bots do not pile in around a player), well clear of other land.
+  findSpawn(r, openOnly) {
     const m = this.map, w = this.w, rng = this.rng;
+    const spread = (x, y) => {
+      let d = 1e9;
+      for (const q of this.players) if (q && q.alive) { const e = Math.sqrt(dist2(q.x, q.y, x, y)) * (q.human ? 0.6 : 1); if (e < d) d = e; }
+      return d;
+    };
     for (let pass = 0; pass < 4; pass++) {
       const minHead = [16, 10, 6, 0][pass];
-      for (let t = 0; t < 70; t++) {
+      let best = null, bestD = -1, found = 0;
+      for (let t = 0; t < 90 && found < 12; t++) {
         let x, y;
         if (this.mode.teams && this._spawnTeam !== undefined) {
           const half = this._spawnTeam === 0 ? [0.08, 0.42] : [0.58, 0.92];
@@ -993,18 +1178,21 @@ class World {
           if (m.solid[i] || this.storm[i] || this.trail[i] || (pass < 3 && this.owner[i]) || (pass < 2 && m.floor[i])) { ok = false; break; }
         }
         if (!ok) continue;
-        if (minHead) for (const q of this.players) if (q && q.alive && dist2(q.x, q.y, x, y) < minHead * minHead) { ok = false; break; }
-        if (ok) return { x, y };
+        found++;
+        const d = spread(x, y);
+        if (d > bestD) { bestD = d; best = { x, y }; }
       }
+      if (best && (bestD >= minHead || pass === 3)) return best;
+      if (openOnly && pass === 2) return best; // nowhere free of land: let the caller wait
     }
     // last resort: any claimable cell
     for (let t = 0; t < 5000; t++) { const i = this.rng.int(0, this.N - 1); if (!m.solid[i] && !this.storm[i]) return { x: i % w + 0.5, y: ((i / w) | 0) + 0.5 }; }
     return { x: m.cx, y: m.cy };
   }
 
-  spawn(p) {
+  spawn(p, at) {
     const r = C.SPAWN_R + p.kit.spawnR;
-    let pos = null;
+    let pos = at || null;
     if (this.mode.teams) {
       const f = this.factions[p.fid];
       if (f.count > 30) { // respawn inside team land
@@ -1018,7 +1206,7 @@ class World {
       }
       this._spawnTeam = p.team;
     }
-    if (!pos) pos = this.findSpawn(r);
+    if (!pos) pos = this.findSpawn(r, false);
     this._spawnTeam = undefined;
     p.x = p.px = pos.x; p.y = p.py = pos.y;
     p.angle = p.target = this.rng.range(-Math.PI, Math.PI);
@@ -1100,56 +1288,44 @@ class World {
       else if (t !== p.pid) p.trailCells.push(i); // crossing someone's line without touching it: keep their mark
     }
   }
-  // A trail is only cut when a head really rides over it: the head's centre has to come within CUT_R of the
-  // line itself. Brushing past the edge of a cell the trail passes through is not enough.
+  // A trail is only cut when someone else's head runs right through it: the centre of their head has to
+  // cross the line this tick. Brushing alongside it, or touching it with the edge of a head, is not enough.
+  // Crossing your own trail is harmless.
   trailHits() {
-    const ps = this.players, R2 = C.CUT_R * C.CUT_R;
+    const ps = this.players;
     for (const v of ps) {
       if (!v || !v.alive || !v.outside) continue;
       const tp = v.trailPts; let x0 = v.x, y0 = v.y, x1 = v.x, y1 = v.y;
       for (let k = 0; k < tp.length; k += 2) { const x = tp[k], y = tp[k + 1]; if (x !== x) continue; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      v.tb = [x0 - 1, y0 - 1, x1 + 1, y1 + 1];
+      v.tb = [x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5];
     }
     for (const p of ps) {
       if (!p || !p.alive) continue;
-      const x = p.x, y = p.y;
+      const sx = p.px, sy = p.py, x = p.x, y = p.y, mv = dist2(sx, sy, x, y);
+      if (!(mv > 1e-8) || mv > 4) continue; // no step, or a jump (portal, respawn)
+      const bx0 = Math.min(sx, x), by0 = Math.min(sy, y), bx1 = Math.max(sx, x), by1 = Math.max(sy, y);
       for (const v of ps) {
         if (!p.alive) break;
-        if (!v || !v.alive || !v.outside || v.trailPts.length < 2) continue;
-        if (v !== p && v.fid === p.fid) continue; // teammates share land and never cut each other
-        const b = v.tb; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
-        const tp = v.trailPts;
-        let end = tp.length;
-        if (v === p) {
-          // skip the freshest stretch of your own trail, measured back along the line from the head
-          let len = Math.hypot(x - tp[end - 2], y - tp[end - 1]);
-          while (end >= 4 && len < C.SELF_GAP) {
-            const ax = tp[end - 4], bx = tp[end - 2];
-            if (ax === ax && bx === bx) len += Math.hypot(bx - ax, tp[end - 1] - tp[end - 3]);
-            end -= 2;
-          }
-          if (len < C.SELF_GAP || end < 4) continue;
-          if (this.nearLine(tp, end, x, y, R2, null)) this.kill(p, p, 'self');
-          continue;
-        }
-        if (!this.nearLine(tp, end, x, y, R2, v)) continue;
+        if (!v || v === p || !v.alive || !v.outside || v.trailPts.length < 2) continue;
+        if (v.fid === p.fid) continue; // teammates share land and never cut each other
+        const b = v.tb; if (bx1 < b[0] || bx0 > b[2] || by1 < b[1] || by0 > b[3]) continue;
+        if (!this.crossesTrail(v, sx, sy, x, y)) continue;
         if (v.fx.aegis > 0) {
           if ((v.blockT || 0) < this.time) { v.blockT = this.time + 0.6; this.events.push({ type: 'block', pid: v.pid, by: p.pid, x, y }); }
         } else this.kill(v, p, 'cut');
       }
     }
   }
-  nearLine(tp, end, x, y, R2, live) {
-    for (let k = 0; k + 3 < end; k += 2) {
+  // does the step (sx,sy)->(x,y) cross v's trail, including the live stretch up to v's head?
+  crossesTrail(v, sx, sy, x, y) {
+    const tp = v.trailPts, n = tp.length;
+    for (let k = 0; k + 3 < n; k += 2) {
       const ax = tp[k], ay = tp[k + 1], bx = tp[k + 2], by = tp[k + 3];
       if (ax !== ax || bx !== bx) continue;
-      if (segDist2(x, y, ax, ay, bx, by) <= R2) return true;
+      if (segCross(sx, sy, x, y, ax, ay, bx, by)) return true;
     }
-    if (live) {
-      const ax = tp[end - 2], ay = tp[end - 1];
-      if (ax === ax && segDist2(x, y, ax, ay, live.x, live.y) <= R2) return true;
-    }
-    return false;
+    const ax = tp[n - 2], ay = tp[n - 1];
+    return ax === ax && segCross(sx, sy, x, y, ax, ay, v.x, v.y);
   }
 
   capture(p) {
@@ -1366,7 +1542,10 @@ class World {
       if (!p || p.alive || p.gone || p.respawnT < 0) continue;
       p.respawnT -= dt;
       if (p.respawnT <= 0) {
-        if (p.isBot && this.modeId === 'classic' && this.botFactory) {
+        // Live arenas only bring a bot back where there is open ground, so the leader can still reach 100%.
+        let pos = null;
+        if (this.mode.persistent) { pos = this.findSpawn(C.SPAWN_R + p.kit.spawnR, true); if (!pos) { p.respawnT = 2; continue; } }
+        if (p.isBot && (this.modeId === 'classic' || this.mode.persistent) && this.botFactory) {
           const spec = this.botFactory(this, p);
           if (spec) Object.assign(p, { name: spec.name, color: spec.color, skin: spec.skin, trailFx: spec.trailFx, tier: spec.tier, personality: spec.personality, nemesis: spec.nemesis || null, speedMul: (BOT_TIERS[spec.tier] || BOT_TIERS.pro).speed, title: spec.title || '' });
           p.ability.id = spec && spec.ability ? spec.ability : p.ability.id;
@@ -1374,7 +1553,7 @@ class World {
           p.stats = { kills: 0, captures: 0, cells: 0, stolen: 0, maxPct: 0, bestCombo: 0, powerups: 0, abilities: 0, deaths: 0, score: 0, bestRank: 99, lifeStart: 0, longestLife: 0, killedBy: null, nemesisKills: 0 };
           this.events.push({ type: 'rename', pid: p.pid });
         }
-        this.spawn(p);
+        this.spawn(p, pos);
       }
     }
     // stats
@@ -1464,6 +1643,11 @@ class World {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0) end = 'time';
     }
+    if (m.persistent) { // anyone, bot or player, who owns the whole arena wins it; nothing else ends it
+      for (const p of ps) if (p.alive && this.factions[p.fid].count / this.claimable >= m.win) { end = 'domination'; this.winner = p.pid; break; }
+      if (end) this.finish(end);
+      return;
+    }
     if (m.win && !this.humanRespawn) {
       for (const p of humans) if (p.alive && this.factions[p.fid].count / this.claimable >= m.win) end = 'domination';
     }
@@ -1487,7 +1671,7 @@ class World {
       const alive = this.players.filter(p => p && !p.gone && p.alive).sort((a, b) => this.factions[b.fid].count - this.factions[a.fid].count).map(p => p.pid);
       order = alive.concat(this.deathOrder.slice().reverse().filter((v, i, a) => a.indexOf(v) === i && !alive.includes(v)));
     } else order = rk.filter(r => r.pid).map(r => r.pid);
-    this.result = { reason, ranking: rk, order, winnerTeam: this.mode.teams ? rk[0].team : -1 };
+    this.result = { reason, ranking: rk, order, winnerTeam: this.mode.teams ? rk[0].team : -1, winner: this.winner || 0 };
     this.events.push({ type: 'over', reason });
   }
 }
@@ -1507,7 +1691,9 @@ const Bots = {
     t.width = [base.width[0] * Math.sqrt(per.depth), base.width[1] * Math.sqrt(per.depth)];
     t.safety = base.safety * per.safety; t.aggro = base.aggro * per.aggro; t.noise = base.noise * per.noise;
     if (p.nemesis) { t.safety *= 1.06; t.aggro *= 1.15; t.react *= 0.85; t.noise *= 0.7; }
-    return { T: t, mode: 'plan', wps: [], wi: 0, timer: world.rng.range(0, t.react), goal: null, wob: 0, wobT: 0, blunderT: 0, homeDist: 0, homeAng: 0, steerT: 0, huntPid: 0, stuckT: 0, lastD: 0 };
+    const cfg = world.botCfg; // from Settings: difficulty sharpens reactions, aggression sets how often they go for cuts
+    if (cfg) { t.react *= cfg.react; t.noise *= cfg.noise; t.blunder *= cfg.blunder; t.aggro *= cfg.aggro; t.aware *= cfg.aware; }
+    return { T: t, wpBest: 1e9, wpT: 0, mode: 'plan', wps: [], wi: 0, timer: world.rng.range(0, t.react), goal: null, wob: 0, wobT: 0, blunderT: 0, homeDist: 0, homeAng: 0, steerT: 0, huntPid: 0, stuckT: 0, lastD: 0 };
   },
 
   think(world, p, dt) {
@@ -1570,7 +1756,7 @@ const Bots = {
     }
     const hunt = this.findHunt(world, p, b, T);
     if (hunt) {
-      b.mode = 'hunt'; b.goal = hunt;
+      b.mode = 'hunt'; b.goal = hunt; b.huntPid = hunt.pid;
       if (p.ability.cd <= 0 && p.ability.id === 'dash' && dist2(p.x, p.y, hunt.x, hunt.y) < 36 && world.rng.chance(T.ability)) p.wantAbility = true;
       return;
     }
@@ -1583,9 +1769,25 @@ const Bots = {
     while (b.wi < b.wps.length) {
       const wp = b.wps[b.wi], d2 = dist2(p.x, p.y, wp.x, wp.y);
       const behind = Math.cos(p.angle) * (wp.x - p.x) + Math.sin(p.angle) * (wp.y - p.y) < 0;
-      if (d2 < 7.5 || (behind && d2 < 20)) b.wi++; else break;
+      if (d2 < 7.5 || (behind && d2 < 20)) { b.wi++; b.wpBest = 1e9; b.wpT = 0; continue; }
+      // no closer for a good while (pinned on an edge, or circling it): give up on this one
+      if (d2 < (b.wpBest ?? 1e9) - 0.5) { b.wpBest = d2; b.wpT = 0; }
+      else if ((b.wpT = (b.wpT || 0) + (b.T ? b.T.react : 0.25)) > 1.4) { b.wi++; b.wpBest = 1e9; b.wpT = 0; continue; }
+      break;
     }
     if (b.wi < b.wps.length) b.goal = b.wps[b.wi];
+  },
+  // keep a waypoint where a head can actually go: slide it in from the soft edge
+  inside(world, wp) {
+    const m = world.map;
+    if (!m.field) return wp;
+    for (let k = 0; k < 8; k++) {
+      const f = Maps.field(m, wp.x, wp.y);
+      if (f >= 1.3) break;
+      const e = 0.3, gx = Maps.field(m, wp.x + e, wp.y) - Maps.field(m, wp.x - e, wp.y), gy = Maps.field(m, wp.x, wp.y + e) - Maps.field(m, wp.x, wp.y - e), gl = Math.hypot(gx, gy) || 1;
+      wp.x += gx / gl * (1.4 - f); wp.y += gy / gl * (1.4 - f);
+    }
+    return wp;
   },
 
   plan(world, p, b, T) {
@@ -1599,7 +1801,7 @@ const Bots = {
       if (!ex) continue;
       const depth = rng.range(T.depth[0], T.depth[1]) * grow, width = rng.range(T.width[0], T.width[1]) * grow;
       const room = this.room(world, p, ex.x, ex.y, a, depth);
-      if (room < 3) continue;
+      if (room < 1.4) continue; // a shallow strip along the edge is still worth a quick loop
       const side = rng.chance(0.5) ? 1 : -1;
       const pa = a + side * Math.PI / 2;
       let value = 0, threat = 0;
@@ -1625,8 +1827,12 @@ const Bots = {
       if (!best || score > best.score) best = { score, a, pa, ex, depth: Math.min(depth, room), width, side };
     }
     b.wi = 0; b.mode = 'out';
-    if (!best) { // boxed in: wander toward the map centre
-      b.wps = [{ x: world.map.cx + rng.range(-10, 10), y: world.map.cy + rng.range(-10, 10) }];
+    if (!best) { // no clear loop from here: head for the nearest open ground and take a small bite of it
+      const t = this.nearestOpen(world, p);
+      if (!t) { b.wps = [{ x: world.map.cx + rng.range(-10, 10), y: world.map.cy + rng.range(-10, 10) }]; return; }
+      const a = Math.atan2(t.y - p.y, t.x - p.x), side = rng.chance(0.5) ? 1 : -1, pa = a + side * Math.PI / 2;
+      b.wps = [{ x: t.x, y: t.y }, { x: t.x + Math.cos(pa) * 3, y: t.y + Math.sin(pa) * 3 }, { x: t.x + Math.cos(pa) * 3 - Math.cos(a) * 3, y: t.y + Math.sin(pa) * 3 - Math.sin(a) * 3 }].map(wp => this.inside(world, wp));
+      b.wpBest = 1e9; b.wpT = 0;
       return;
     }
     const { a, pa, ex, depth, width } = best;
@@ -1636,7 +1842,25 @@ const Bots = {
       { x: ex.x + ca * depth, y: ex.y + sa * depth },
       { x: ex.x + ca * depth + cp * width, y: ex.y + sa * depth + sp * width },
       { x: ex.x + cp * width - ca * 2, y: ex.y + sp * width - sa * 2 },
-    ];
+    ].map(wp => this.inside(world, wp));
+    b.wpBest = 1e9; b.wpT = 0;
+  },
+
+  // breadth-first over the grid for the closest cell nobody on our side owns
+  nearestOpen(world, p) {
+    const w = world.w, h = world.h, own = world.owner, solid = world.map.solid, start = p.cy * w + p.cx;
+    const seen = this._seen && this._seen.length === w * h ? this._seen : (this._seen = new Uint32Array(w * h));
+    const stamp = (this._stamp = (this._stamp || 0) + 1);
+    const q = this._q || (this._q = new Int32Array(8000));
+    let qh = 0, qt = 0; q[qt++] = start; seen[start] = stamp;
+    while (qh < qt) {
+      const c = q[qh++];
+      if (own[c] !== p.fid && !solid[c] && !world.storm[c]) return { x: c % w + 0.5, y: ((c / w) | 0) + 0.5 };
+      const x = c % w;
+      const nb = [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, c >= w ? c - w : -1, c < w * (h - 1) ? c + w : -1];
+      for (const j of nb) if (j >= 0 && seen[j] !== stamp && !solid[j] && qt < q.length) { seen[j] = stamp; q[qt++] = j; }
+    }
+    return null;
   },
 
   exitPoint(world, p, a, maxD) {
@@ -1657,17 +1881,17 @@ const Bots = {
       const cx = (x0 + ca * d) | 0, cy = (y0 + sa * d) | 0;
       if (cx < 0 || cy < 0 || cx >= w || cy >= world.h) return d - 3;
       const i = cy * w + cx;
-      if (world.map.solid[i] || world.storm[i] || world.trail[i] === p.pid) return d - 3;
+      if (world.map.solid[i]) return d - 1.3; // soft edges: we can run right along them
+      if (world.storm[i]) return d - 3;
       if (world.map.holes.length) for (const h of world.map.holes) if (dist2(cx, cy, h.x, h.y) < 25) return d - 3;
       if (world.zone && dist2(cx, cy, world.zone.cx, world.zone.cy) > (world.zone.r - 3) ** 2) return d - 3;
     }
     return maxD;
   },
 
-  // Rays toward home; a ray is only usable if it does not cross our own old trail.
+  // Rays toward home (crossing our own trail is harmless, so the shortest clear ray wins).
   homeRay(world, p, T) {
-    const w = world.w, own = world.owner, trail = world.trail, tIdx = world.trailIdx, solid = world.map.solid;
-    const recent = p.trailCells.length - C.SELF_GRACE - 2;
+    const w = world.w, own = world.owner, solid = world.map.solid;
     let best = null;
     const n = 24;
     for (let k = 0; k < n; k++) {
@@ -1678,7 +1902,6 @@ const Bots = {
         if (cx < 0 || cy < 0 || cx >= w || cy >= world.h) break;
         const i = cy * w + cx;
         if (solid[i]) break;
-        if (trail[i] === p.pid && tIdx[i] < recent) break;
         if (own[i] === p.fid) {
           const turn = Math.abs(angDiff(p.angle, a));
           const cost = d + turn * 2.2;
@@ -1712,10 +1935,14 @@ const Bots = {
 
   findHunt(world, p, b, T) {
     if (T.aggro <= 0) return null;
-    const sp = C.SPEED * p.speedMul;
+    const sp = C.SPEED * p.speedMul, cfg = world.botCfg, cap = cfg ? cfg.hunters : 2;
+    // how many bots are already chasing each target: nobody gets swarmed by the whole lobby
+    const chasing = {};
+    for (const o of world.players) if (o && o !== p && o.alive && o.brain && o.brain.mode === 'hunt' && o.brain.huntPid) chasing[o.brain.huntPid] = (chasing[o.brain.huntPid] || 0) + 1;
     let best = null;
     for (const q of world.players) {
       if (!q || !q.alive || q.fid === p.fid || !q.outside || q.trailCells.length < 5 || q.fx.aegis > 0) continue;
+      if (!p.nemesis && (chasing[q.pid] || 0) >= (q.human ? cap : cap + 1)) continue;
       if (dist2(q.x, q.y, p.x, p.y) > T.aware * T.aware * (world.map.night ? 1 : 2)) continue;
       const tp = q.trailPts;
       let bi = -1, bd = 1e9;
@@ -1725,8 +1952,10 @@ const Bots = {
       const theirHome = Math.min(Math.sqrt(dist2(q.x, q.y, tp[0], tp[1])), q.brain && q.brain.homeDist ? q.brain.homeDist : 99);
       const theirT = theirHome / (C.SPEED * q.speedMul);
       if (myT < theirT * T.aggro && myT < 2.6 + T.aggro && myT + (b.homeDist || 0) / sp * 0.4 < 4.5) {
-        const score = theirT - myT + (q.human ? 0.2 : 0);
-        if (!best || score > best.score) best = { x: tp[bi], y: tp[bi + 1], score, pid: q.pid };
+        // a long trail is a bigger prize; aim a little past the line so the head runs right through it
+        const score = theirT - myT + Math.min(1.5, q.trailCells.length / 60) + (p.nemesis && q.human ? 2 : 0);
+        const d = Math.sqrt(bd) || 1, ox = (tp[bi] - p.x) / d, oy = (tp[bi + 1] - p.y) / d;
+        if (!best || score > best.score) best = { x: tp[bi] + ox * 1.6, y: tp[bi + 1] + oy * 1.6, score, pid: q.pid };
       }
     }
     return best;
@@ -1737,6 +1966,12 @@ const Bots = {
   avoid(world, p, want, b) {
     const offs = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8, 2.4, -2.4, 3.0];
     const look = 3.2 + C.SPEED * p.speedMul * 0.32;
+    // while our trail is out, a rival head sitting safe in its own land is a wall: ramming it pops us
+    this._heads = null;
+    if (p.outside) for (const q of world.players) {
+      if (!q || q === p || !q.alive || q.fid === p.fid || q.outside) continue;
+      if (dist2(q.x, q.y, p.x, p.y) < (look + 3) * (look + 3)) (this._heads || (this._heads = [])).push(q.x, q.y);
+    }
     for (const o of offs) {
       const a = want + o;
       if (this.clear(world, p, a, look)) return a;
@@ -1752,7 +1987,6 @@ const Bots = {
   clear(world, p, a, look) { return this.clearLen(world, p, a, look) >= look; },
   clearLen(world, p, a, look) {
     const w = world.w, ca = Math.cos(a), sa = Math.sin(a), solid = world.map.solid;
-    const recent = p.trailCells.length - C.SELF_GRACE - 1;
     for (let d = 0.7; d <= look; d += 0.55) {
       const x = p.x + ca * d, y = p.y + sa * d, cx = x | 0, cy = y | 0;
       if (cx < 1 || cy < 1 || cx >= w - 1 || cy >= world.h - 1) return d;
@@ -1760,8 +1994,8 @@ const Bots = {
       if (solid[i]) return d;
       // keep a little clearance from walls sideways
       if (d < 2.5 && (solid[i + 1] === SOLID_WALL || solid[i - 1] === SOLID_WALL || solid[i + w] === SOLID_WALL || solid[i - w] === SOLID_WALL) && d < 1.3) return d;
-      if (p.outside && world.trail[i] === p.pid && world.trailIdx[i] < recent) return d;
       for (const h of world.map.holes) if (dist2(x, y, h.x, h.y) < (h.core + 2.4) ** 2) return d;
+      const H = this._heads; if (H) for (let k = 0; k < H.length; k += 2) if (dist2(x, y, H[k], H[k + 1]) < 2.6) return d;
       if (world.zone && dist2(x, y, world.zone.cx, world.zone.cy) > (world.zone.r - 1.5) ** 2) return d;
     }
     return look + 1;
@@ -2084,7 +2318,7 @@ const SIG_SALT = 'lasso|loop-it|claim-it|' + C.PROTOCOL;
 const MAX_LEVEL = 60;
 
 const UNLOCKS = {
-  modes: { classic: 1, blitz: 1, duel: 2, royale: 3, teams: 5 },
+  modes: { arena: 1, classic: 1, blitz: 1, duel: 2, royale: 3, teams: 5 },
   daily: 3, lab: 8, perkSlots: [4, 12, 25],
 };
 const LOGIN_REWARDS = [{ coins: 60 }, { coins: 90 }, { basic: 1 }, { coins: 140 }, { gems: 6 }, { coins: 220 }, { deluxe: 1 }];
@@ -2105,7 +2339,7 @@ function newSave() {
     ach: {}, season: { id: -1, xp: 0, claimed: [] }, nemeses: [], streak: { day: '', count: 0 },
     capsules: { basic: 1, deluxe: 0 }, pity: 0,
     daily: { day: '', best: 0, tries: 0 }, shop: { day: '', bought: [] },
-    settings: { sfx: 0.8, music: 0.45, musicOn: true, haptics: true, controls: 'float', leftHanded: false, quality: 'auto', stickSize: 1, difficulty: 'normal', reducedMotion: false, twoFinger: true },
+    settings: { sfx: 0.8, music: 0.45, musicOn: true, haptics: true, controls: 'float', leftHanded: false, quality: 'auto', stickSize: 1, stickLook: 'faint', difficulty: 'normal', botAggro: 'normal', arenaBots: 14, reducedMotion: false, twoFinger: true },
     lastSeen: Date.now(), flags: {},
   };
 }
@@ -2638,102 +2872,288 @@ const Progress = {
 };
 
 // ---- 07-audio.js ----
-// ---------- synthesized sound effects and a small generative soundtrack (WebAudio, no files) ----------
+// ---------- sound: soft synthesized effects and a generative lo-fi soundtrack (WebAudio, no files) ----------
+// Everything is made from oscillators and filtered noise through a small generated room reverb.
+// Effects are mallet and bell tones rather than raw square/saw beeps, capture chimes are picked from the
+// chord the music is playing right now so they always sit in key, and the track opens up (drums, a
+// brighter filter, busier keys) while you are out of your land with a trail exposed.
+
 const Sound = {
-  ctx: null, master: null, sfx: null, mus: null, sfxVol: 0.8, musVol: 0.45, musicOn: true, timer: null, step: 0, intensity: 0,
+  ctx: null, sfxVol: 0.8, musVol: 0.45, musicOn: true, intensity: 0, mood: 'day', timer: null,
+  step: 0, bar: 0, chord: null, lastMel: 0, iSmooth: 0,
+
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
-    const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 4;
-    comp.connect(this.ctx.destination);
-    this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(comp);
-    this.sfx = this.ctx.createGain(); this.sfx.gain.value = this.sfxVol; this.sfx.connect(this.master);
-    this.mus = this.ctx.createGain(); this.mus.gain.value = this.musicOn ? this.musVol * 0.5 : 0; this.mus.connect(this.master);
+    let c;
+    try { c = this.ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { c = this.ctx = new AC(); }
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.22;
+    comp.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = 0.9; this.master.connect(comp);
+    // shared room: a generated impulse, darkened so tails stay soft
+    this.verbIn = c.createGain();
+    const verb = c.createConvolver(); verb.buffer = this.impulse(2.2, 3);
+    const verbTone = c.createBiquadFilter(); verbTone.type = 'lowpass'; verbTone.frequency.value = 3800;
+    this.verbIn.connect(verb); verb.connect(verbTone); verbTone.connect(this.master);
+    // effects bus
+    this.sfx = c.createGain(); this.sfx.gain.value = this.sfxVol; this.sfx.connect(this.master);
+    const send = c.createGain(); send.gain.value = 0.28; this.sfx.connect(send); send.connect(this.verbIn);
+    // music bus: tone filter (opens with intensity) -> duck (dips when you pop) -> volume
+    this.musTone = c.createBiquadFilter(); this.musTone.type = 'lowpass'; this.musTone.frequency.value = 1100; this.musTone.Q.value = 0.5;
+    this.musDuck = c.createGain();
+    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? this.musVol * 0.6 : 0;
+    this.musTone.connect(this.musDuck); this.musDuck.connect(this.mus); this.mus.connect(this.master);
+    const msend = c.createGain(); msend.gain.value = 0.4; this.musDuck.connect(msend); msend.connect(this.verbIn);
+    // one second of noise, reused by every noisy sound
+    const n = c.sampleRate, buf = c.createBuffer(1, n, n), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
+    this.noiseBuf = buf;
     this.startMusic();
+  },
+  impulse(sec, decay) {
+    const c = this.ctx, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
+    for (let k = 0; k < 2; k++) {
+      const d = b.getChannelData(k);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay) * (i < 60 ? i / 60 : 1);
+    }
+    return b;
   },
   setVolumes(sfx, mus, musicOn) {
     this.sfxVol = sfx; this.musVol = mus; this.musicOn = musicOn;
     if (!this.ctx) return;
-    this.sfx.gain.value = sfx;
-    this.mus.gain.setTargetAtTime(musicOn ? mus * 0.5 : 0, this.ctx.currentTime, 0.2);
+    this.sfx.gain.setTargetAtTime(sfx, this.ctx.currentTime, 0.03);
+    this.mus.gain.setTargetAtTime(musicOn ? mus * 0.6 : 0, this.ctx.currentTime, 0.25);
   },
-  tone(f, d, type = 'sine', v = 0.3, slide = 0, delay = 0, dest) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t + d);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(dest || this.sfx); o.start(t); o.stop(t + d + 0.05);
-  },
-  noise(d, v = 0.2, freq = 2000, type = 'bandpass', delay = 0) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime + delay, n = Math.floor(this.ctx.sampleRate * d);
-    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), ch = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
-    s.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = v;
-    s.connect(f); f.connect(g); g.connect(this.sfx); s.start(t);
-  },
-  scale: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24],
+  // bright maps play in a major key, dark ones in a minor key
+  setMood(dark) { this.mood = dark ? 'night' : 'day'; },
+  ok() { return this.ctx && this.ctx.state === 'running'; },
   note(n) { return 261.63 * Math.pow(2, n / 12); },
+
+  // ----- voices -----
+  out(dest, pan) {
+    if (!pan || !this.ctx.createStereoPanner) return dest;
+    const p = this.ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); p.connect(dest); return p;
+  },
+  env(g, t, a, peak, d) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  },
+  osc(type, f, t, a, peak, d, dest, detune = 0) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (detune) o.detune.value = detune;
+    this.env(g, t, a, peak, d); o.connect(g); g.connect(dest); o.start(t); o.stop(t + a + d + 0.05);
+    return o;
+  },
+  // kalimba-like mallet: a round fundamental plus a quick, slightly inharmonic overtone
+  pluck(f, t, v, dest, pan = 0, len = 1) {
+    const c = this.ctx, lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 6), t); lp.frequency.exponentialRampToValueAtTime(Math.max(300, f * 1.5), t + 0.4 * len);
+    lp.connect(this.out(dest, pan));
+    const d = clamp(1.1 - f / 2400, 0.25, 0.9) * len;
+    this.osc('sine', f, t, 0.004, v, d, lp);
+    this.osc('sine', f * 2.01, t, 0.002, v * 0.35, d * 0.35, lp);
+    this.osc('triangle', f * 4.02, t, 0.001, v * 0.08, 0.06, lp);
+  },
+  // glassy FM bell
+  bell(f, t, v, dest, pan = 0, len = 1.2) {
+    const c = this.ctx, car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain(), g = c.createGain();
+    car.frequency.value = f; mod.frequency.value = f * 3.5;
+    mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + len * 0.6);
+    mod.connect(mg); mg.connect(car.frequency);
+    this.env(g, t, 0.003, v, len);
+    car.connect(g); g.connect(this.out(dest, pan));
+    car.start(t); mod.start(t); car.stop(t + len + 0.1); mod.stop(t + len + 0.1);
+  },
+  // filtered noise with a sweeping filter: whooshes, brushes, hats
+  hiss(t, d, v, f0, f1, type, q, dest, pan = 0) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noiseBuf; s.loop = true;
+    f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + d);
+    this.env(g, t, Math.min(0.02, d * 0.2), v, d);
+    s.connect(f); f.connect(g); g.connect(this.out(dest, pan));
+    s.start(t, Math.random() * 0.5); s.stop(t + d + 0.1);
+  },
+  // soft pitched thump (kick, bloops)
+  thump(t, f0, f1, d, v, dest) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d * 0.7);
+    this.env(g, t, 0.004, v, d); o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + 0.05);
+  },
+  // the chord the music is on (or a pleasant default before it starts)
+  tones(oct = 1) { const ch = this.chord ? this.chord.n : [0, 4, 7, 11]; return ch.map(n => n + 12 * oct); },
+
+  // ----- game sounds -----
   capture(pct, combo) {
-    const base = clamp(Math.round(4 - pct), -5, 4);
-    const steps = Math.min(6, 2 + Math.floor(combo / 2));
-    for (let i = 0; i < steps; i++) this.tone(this.note(base + this.scale[Math.min(this.scale.length - 1, i + Math.min(4, combo - 1))]), 0.16, 'triangle', 0.22, 0, i * 0.045);
-    if (pct > 1.5) this.tone(this.note(base - 12), 0.4, 'sine', 0.3, 0, 0);
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005, tn = this.tones(1), up = Math.min(2, Math.floor((combo - 1) / 2));
+    const steps = Math.min(6, 2 + Math.floor(pct / 1.5) + Math.min(2, combo - 1));
+    for (let i = 0; i < steps; i++) {
+      const k = i + up * 2, n = tn[k % tn.length] + 12 * Math.floor(k / tn.length);
+      this.pluck(this.note(n), t + i * 0.055, 0.16 - i * 0.012, this.sfx, (i / Math.max(1, steps - 1) - 0.5) * 0.5);
+    }
+    if (pct > 1.2) { this.thump(t, 120, 48, 0.35, 0.22, this.sfx); this.bell(this.note(tn[0] + 12), t + steps * 0.055, 0.05, this.sfx, 0, 1.6); }
   },
-  kill() { this.noise(0.18, 0.3, 5200, 'highpass'); this.tone(1400, 0.22, 'sawtooth', 0.12, 300); this.tone(this.note(7), 0.2, 'square', 0.08, 0, 0.08); },
-  death() { this.tone(220, 0.6, 'sawtooth', 0.22, 50); this.noise(0.35, 0.35, 400, 'lowpass'); this.tone(110, 0.7, 'sine', 0.35, 40, 0.05); },
-  distantPop() { this.tone(520 + Math.random() * 200, 0.08, 'sine', 0.05, 200); },
-  powerup() { [0, 4, 7, 12, 16].forEach((n, i) => this.tone(this.note(n + 12), 0.12, 'square', 0.07, 0, i * 0.04)); },
+  kill() { // you cut someone: a crisp snip and a bright two-note answer
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005, tn = this.tones(2);
+    this.hiss(t, 0.09, 0.16, 6000, 2500, 'bandpass', 1.4, this.sfx);
+    this.pluck(this.note(tn[0]), t + 0.03, 0.15, this.sfx, -0.15);
+    this.pluck(this.note(tn[2] || tn[1]), t + 0.1, 0.14, this.sfx, 0.15);
+    this.bell(this.note(tn[0] + 12), t + 0.1, 0.035, this.sfx, 0, 0.8);
+  },
+  death() { // you pop: a soft falling bloop, and the music sinks for a moment
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.thump(t, 520, 90, 0.5, 0.2, this.sfx);
+    this.thump(t + 0.02, 140, 40, 0.6, 0.22, this.sfx);
+    this.hiss(t, 0.35, 0.08, 1800, 300, 'lowpass', 0.7, this.sfx);
+    this.duck(0.3, 1.4);
+  },
+  distantPop(pan = 0) {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005, f = 500 + Math.random() * 260;
+    const p = this.out(this.sfx, pan * 0.8), g = this.ctx.createGain(); g.gain.value = 1; g.connect(p);
+    this.thump(t, f, f * 0.45, 0.12, 0.045, g);
+  },
+  powerup() {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005, tn = this.tones(2);
+    tn.slice(0, 3).forEach((n, i) => this.bell(this.note(n), t + i * 0.06, 0.06, this.sfx, (i - 1) * 0.3, 0.9));
+    this.hiss(t, 0.3, 0.035, 3000, 9000, 'highpass', 0.5, this.sfx);
+  },
   ability(id) {
-    if (id === 'dash') { this.noise(0.25, 0.25, 900, 'bandpass'); this.tone(300, 0.2, 'sine', 0.15, 900); }
-    else if (id === 'shield') this.tone(660, 0.35, 'triangle', 0.18, 990);
-    else if (id === 'bomb') { this.noise(0.3, 0.4, 300, 'lowpass'); this.tone(160, 0.3, 'sine', 0.35, 60); }
-    else this.tone(900, 0.4, 'sine', 0.2, 200);
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005;
+    if (id === 'dash') { this.hiss(t, 0.32, 0.3, 400, 2600, 'bandpass', 1.2, this.sfx); this.thump(t, 90, 60, 0.25, 0.16, this.sfx); }
+    else if (id === 'shield') { const tn = this.tones(1); tn.slice(0, 3).forEach((n, i) => this.bell(this.note(n), t + i * 0.02, 0.045, this.sfx, 0, 1.4)); }
+    else if (id === 'bomb') { this.thump(t, 130, 38, 0.7, 0.32, this.sfx); this.hiss(t, 0.5, 0.14, 900, 120, 'lowpass', 0.8, this.sfx); }
+    else { this.bell(this.note(this.tones(1)[0]), t, 0.08, this.sfx, 0, 1); this.hiss(t, 0.4, 0.05, 2000, 600, 'bandpass', 2, this.sfx); }
   },
-  zap() { for (let i = 0; i < 5; i++) this.noise(0.04, 0.25, 3000 + Math.random() * 3000, 'bandpass', i * 0.03); },
-  click() { this.tone(720, 0.05, 'triangle', 0.12); },
-  tick() { this.tone(1200, 0.03, 'sine', 0.06); },
-  coin() { this.tone(1318, 0.08, 'square', 0.08); this.tone(1760, 0.18, 'square', 0.08, 0, 0.07); },
-  levelUp() { [0, 4, 7, 12, 7, 12, 16, 19].forEach((n, i) => this.tone(this.note(n), 0.22, 'triangle', 0.2, 0, i * 0.08)); },
-  reveal(r) { const n = RARITY_ORDER.indexOf(r); for (let i = 0; i <= n + 2; i++) this.tone(this.note(this.scale[i] + 5), 0.25, 'triangle', 0.18, 0, i * 0.07); if (n >= 3) this.noise(0.6, 0.15, 6000, 'highpass', 0.3); },
-  countdown(last) { this.tone(last ? 1046 : 523, last ? 0.35 : 0.12, 'square', 0.1); },
-  // tiny generative loop: bass + chord stabs + arpeggio, more layers as intensity rises
+  zap() {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005;
+    for (let i = 0; i < 4; i++) this.hiss(t + i * 0.035, 0.05, 0.07, 2500 + Math.random() * 2500, 1800, 'bandpass', 4, this.sfx, Math.random() - 0.5);
+  },
+  click() { // a small wooden tap
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.002, f = 1500 + Math.random() * 160;
+    this.osc('sine', f, t, 0.002, 0.05, 0.04, this.sfx);
+    this.osc('triangle', f / 2, t, 0.002, 0.04, 0.05, this.sfx);
+  },
+  tick() { if (this.ok()) this.osc('sine', 2100, this.ctx.currentTime + 0.002, 0.001, 0.03, 0.03, this.sfx); },
+  coin() {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.005;
+    this.bell(this.note(28), t, 0.05, this.sfx, -0.1, 0.5); this.bell(this.note(35), t + 0.07, 0.05, this.sfx, 0.1, 0.7);
+  },
+  levelUp() {
+    if (!this.ok()) return;
+    const t = this.ctx.currentTime + 0.01;
+    [0, 4, 7, 11, 14, 19].forEach((n, i) => this.pluck(this.note(n + 12), t + i * 0.07, 0.14, this.sfx, (i / 5 - 0.5) * 0.6));
+    this.bell(this.note(31), t + 0.42, 0.06, this.sfx, 0, 1.8);
+    this.hiss(t + 0.4, 0.8, 0.03, 4000, 12000, 'highpass', 0.5, this.sfx);
+  },
+  reveal(r) {
+    if (!this.ok()) return;
+    const n = RARITY_ORDER.indexOf(r), t = this.ctx.currentTime + 0.01, sc = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+    for (let i = 0; i <= n + 2; i++) this.pluck(this.note(sc[i] + 5), t + i * 0.08, 0.13, this.sfx, (i / (n + 2) - 0.5) * 0.6);
+    if (n >= 3) { this.bell(this.note(sc[n + 2] + 17), t + (n + 3) * 0.08, 0.06, this.sfx, 0, 2); this.hiss(t + 0.3, 1, 0.035, 5000, 12000, 'highpass', 0.5, this.sfx); }
+  },
+  countdown(last) { if (this.ok()) this.pluck(this.note(last ? 24 : 12), this.ctx.currentTime + 0.005, 0.12, this.sfx); },
+  duck(to, sec) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, g = this.musDuck.gain;
+    g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.05); g.setTargetAtTime(1, t + sec, 0.6);
+  },
+
+  // ----- music -----
+  // chords as semitones from middle C; the bass plays `r` a couple of octaves down
+  PROGS: {
+    day: [
+      [{ n: [5, 9, 12, 16], r: 5 }, { n: [2, 5, 9, 12], r: 2 }, { n: [-2, 2, 5, 9], r: -2 }, { n: [0, 5, 7, 10], r: 0 }],
+      [{ n: [-5, -2, 2, 5], r: -5 }, { n: [-2, 0, 4, 7], r: 0 }, { n: [-3, 0, 4, 5], r: 5 }, { n: [2, 5, 9, 12], r: 2 }],
+    ],
+    night: [
+      [{ n: [-3, 0, 4, 7, 11], r: -3 }, { n: [-7, -3, 0, 4], r: -7 }, { n: [-10, -7, -3, 0], r: 2 }, { n: [-8, -5, -1, 2], r: -8 }],
+      [{ n: [-7, -3, 0, 4], r: -7 }, { n: [-5, -1, 2, 7], r: -5 }, { n: [-3, 0, 4, 7], r: -3 }, { n: [-8, -4, -1, 2], r: -8 }],
+    ],
+  },
   startMusic() {
     if (this.timer) return;
-    const bpm = 104, stepDur = 60 / bpm / 4;
-    let next = this.ctx.currentTime + 0.1;
-    const prog = [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
+    const bpm = 88, sd = 60 / bpm / 4; // sixteenth notes
+    let next = this.ctx.currentTime + 0.15;
     this.timer = setInterval(() => {
-      if (!this.ctx || this.ctx.state !== 'running') return;
-      while (next < this.ctx.currentTime + 0.2) {
-        const s = this.step++, bar = Math.floor(s / 16) % 4, chord = prog[bar], beat = s % 16;
-        const delay = next - this.ctx.currentTime;
-        if (beat % 4 === 0) this.tone(this.note(chord[0] - 24), stepDur * 3.5, 'triangle', 0.22, 0, delay, this.mus);
-        if (beat === 4 || beat === 12) for (const n of chord) this.tone(this.note(n), stepDur * 2, 'sine', 0.05, 0, delay, this.mus);
-        if (this.intensity > 0.3 && beat % 2 === 0) this.tone(this.note(chord[(beat / 2) % 3] + 12 + (beat >= 8 ? 12 : 0)), stepDur * 0.9, 'square', 0.025 * this.intensity, 0, delay, this.mus);
-        if (this.intensity > 0.6 && (beat === 0 || beat === 8)) this.noiseTo(this.mus, 0.05, 0.12, 120, delay);
-        if (this.intensity > 0.6 && (beat === 4 || beat === 12)) this.noiseTo(this.mus, 0.04, 0.06, 6000, delay);
-        next += stepDur;
+      if (!this.ok()) { next = this.ctx ? this.ctx.currentTime + 0.1 : 0; return; }
+      // ease toward the game's intensity so layers come and go smoothly
+      this.iSmooth += (this.intensity - this.iSmooth) * 0.04;
+      const I = this.iSmooth;
+      this.musTone.frequency.setTargetAtTime(900 + 3400 * I * I, this.ctx.currentTime, 0.5);
+      while (next < this.ctx.currentTime + 0.18) {
+        const s = this.step++, beat = s % 16;
+        if (beat === 0) {
+          this.bar = Math.floor(s / 16);
+          const set = this.PROGS[this.mood] || this.PROGS.day, prog = set[Math.floor(this.bar / 8) % set.length];
+          this.chord = prog[this.bar % 4];
+        }
+        const swing = (beat % 4 === 2) ? sd * 0.16 : 0;
+        this.musicStep(beat, next + swing, sd, I);
+        next += sd;
       }
-    }, 50);
+    }, 25);
   },
-  noiseTo(dest, d, v, freq, delay) {
-    const t = this.ctx.currentTime + delay, n = Math.floor(this.ctx.sampleRate * d);
-    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), ch = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
-    s.buffer = buf; f.type = freq < 500 ? 'lowpass' : 'highpass'; f.frequency.value = freq; g.gain.value = v;
-    s.connect(f); f.connect(g); g.connect(dest); s.start(t);
+  musicStep(beat, t, sd, I) {
+    const ch = this.chord, M = this.musTone, rnd = Math.random;
+    if (!ch) return;
+    let bass = ch.r - 24; while (this.note(bass) > 110) bass -= 12; while (this.note(bass) < 40) bass += 12;
+    if (beat === 0) {
+      // pad: two slightly detuned saws per tone under a slow swell
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700 + 900 * I; lp.Q.value = 0.3; lp.connect(M);
+      for (const n of ch.n) for (const dt of [-7, 7]) this.osc('sawtooth', this.note(n), t, 0.6, 0.012, sd * 16 * 0.95, lp, dt);
+      this.osc('sine', this.note(bass), t, 0.01, 0.2, sd * 5, M);
+      this.osc('triangle', this.note(bass + 12), t, 0.01, 0.03, sd * 3, M);
+    }
+    if (beat === 6 && rnd() < 0.6) this.osc('sine', this.note(bass + 7), t, 0.01, 0.13, sd * 2, M);
+    if (beat === 8) this.osc('sine', this.note(bass + (rnd() < 0.3 ? 12 : 0)), t, 0.01, 0.16, sd * 3.5, M);
+    if (beat === 14 && rnd() < 0.4) this.osc('sine', this.note(bass + (rnd() < 0.5 ? 10 : 5)), t, 0.01, 0.1, sd * 1.5, M);
+    // drums fade in with intensity: soft kick, brushed rim, light hats
+    if (I > 0.22 && (beat === 0 || (beat === 10 && I > 0.55))) this.thump(t, 140, 46, 0.32, 0.26 * Math.min(1, I * 1.4), M);
+    if (I > 0.3 && (beat === 4 || beat === 12)) this.hiss(t, 0.11, 0.05 * Math.min(1, I * 1.5), 1900, 1400, 'bandpass', 1.1, M);
+    if (I > 0.45 && beat % 4 === 2) this.hiss(t, 0.035, 0.022 * I, 8000, 8000, 'highpass', 0.6, M, 0.25);
+    if (I > 0.75 && beat % 4 === 0 && beat) this.hiss(t, 0.025, 0.012, 9000, 9000, 'highpass', 0.6, M, -0.25);
+    // keys: a wandering melody on chord tones, sparse in the menu, busier in a tense moment
+    const dens = 0.07 + 0.28 * I;
+    if (beat % 2 === 0 && rnd() < dens) {
+      const tn = this.tones(1).concat(this.tones(2));
+      let k = clamp(this.lastMel + Math.round((rnd() - 0.5) * 3), 0, tn.length - 1);
+      this.lastMel = k;
+      this.pluck(this.note(tn[k]), t, 0.05 + 0.03 * I, M, (rnd() - 0.5) * 0.6, 0.9);
+    }
   },
 };
 
 // ---- 08-render.js ----
 // ---------- canvas renderer: arena, territories, trails, heads, effects ----------
+const DECALS = { playmat: 'plus', glacier: 'flake', magma: 'crack', jungle: 'tuft', dunes: 'ripple', synth: 'chip', abyss: 'bubble', cosmos: 'twinkle', sakura: 'petal', candy: 'sprinkle' };
+function decal(P, kind, x, y, r) {
+  const a = r.range(0, TAU), s = r.range(0.75, 1.25), c = Math.cos(a) * s, n = Math.sin(a) * s;
+  const L = (x0, y0, x1, y1) => { P.moveTo(x + x0 * c - y0 * n, y + x0 * n + y0 * c); P.lineTo(x + x1 * c - y1 * n, y + x1 * n + y1 * c); };
+  switch (kind) {
+    case 'plus': L(-0.25, 0, 0.25, 0); L(0, -0.25, 0, 0.25); break;
+    case 'flake': for (let k = 0; k < 3; k++) { const b = k * Math.PI / 3, u = Math.cos(b) * 0.32, v = Math.sin(b) * 0.32; L(-u, -v, u, v); } break;
+    case 'crack': P.moveTo(x - 0.6 * c, y - 0.6 * n); P.lineTo(x - 0.15 * c + 0.2 * n, y - 0.15 * n - 0.2 * c); P.lineTo(x + 0.2 * c - 0.15 * n, y + 0.2 * n + 0.15 * c); P.lineTo(x + 0.65 * c + 0.1 * n, y + 0.65 * n - 0.1 * c); break;
+    case 'tuft': P.moveTo(x - 0.22, y + 0.2); P.lineTo(x - 0.32, y - 0.18); P.moveTo(x, y + 0.2); P.lineTo(x + 0.02, y - 0.32); P.moveTo(x + 0.22, y + 0.2); P.lineTo(x + 0.34, y - 0.16); break;
+    case 'ripple': P.moveTo(x - 0.55, y + 0.1); P.quadraticCurveTo(x, y - 0.3, x + 0.55, y + 0.1); break;
+    case 'chip': P.rect(x - 0.18, y - 0.18, 0.36, 0.36); break;
+    case 'bubble': { const rr = r.range(0.14, 0.32); P.moveTo(x + rr, y); P.arc(x, y, rr, 0, TAU); break; }
+    case 'twinkle': L(-0.18, 0, 0.18, 0); L(0, -0.18, 0, 0.18); break;
+    case 'petal': P.moveTo(x + 0.3 * c, y + 0.3 * n); P.ellipse(x, y, 0.3 * s, 0.14 * s, a, 0, TAU); break;
+    case 'sprinkle': L(-0.22, 0, 0.22, 0); break;
+  }
+}
+
 const Contour = {
   // Marching squares over cell centres; returns closed loops of [x,y,...] in cell units,
   // oriented so the filled side is on the right (clockwise on screen).
@@ -2773,6 +3193,84 @@ const Contour = {
       if (pts.length >= 6) loops.push(pts);
     }
     return loops;
+  },
+  // Marching squares on a sampled field (K samples per cell) with the crossing interpolated along each
+  // edge, so the outline follows the smooth shape rather than cell steps. Returns loops in cell units.
+  iso(F, W, H, K, thr) {
+    const S = W * 2 + 4, key = (a, b) => b * S + a, next = new Map();
+    const inn = (i, j) => (i >= 0 && j >= 0 && i < W && j < H && F[j * W + i] >= thr) ? 1 : 0;
+    for (let j = -1; j < H; j++) for (let i = -1; i < W; i++) {
+      const tl = inn(i, j), tr = inn(i + 1, j), br = inn(i + 1, j + 1), bl = inn(i, j + 1);
+      const c = tl * 8 + tr * 4 + br * 2 + bl;
+      if (c === 0 || c === 15) continue;
+      const a = 2 * i + 2, b = 2 * j + 2; // offset by 2 so the -1 row/column keys stay positive
+      const T = key(a + 1, b), R = key(a + 2, b + 1), B = key(a + 1, b + 2), L = key(a, b + 1);
+      switch (c) {
+        case 1: next.set(L, B); break; case 2: next.set(B, R); break; case 3: next.set(L, R); break;
+        case 4: next.set(R, T); break; case 5: next.set(R, T); next.set(L, B); break; case 6: next.set(B, T); break;
+        case 7: next.set(L, T); break; case 8: next.set(T, L); break; case 9: next.set(T, B); break;
+        case 10: next.set(T, L); next.set(B, R); break; case 11: next.set(T, R); break; case 12: next.set(R, L); break;
+        case 13: next.set(R, B); break; case 14: next.set(B, L); break;
+      }
+    }
+    const val = (i, j) => (i >= 0 && j >= 0 && i < W && j < H) ? F[j * W + i] : -1e3;
+    const pos = (k, out) => {
+      const a = k % S - 2, b = Math.floor(k / S) - 2; // a,b in half-sample units
+      let x0, y0, x1, y1;
+      if (a & 1) { x0 = (a - 1) / 2; x1 = x0 + 1; y0 = y1 = b / 2; } else { x0 = x1 = a / 2; y0 = (b - 1) / 2; y1 = y0 + 1; }
+      const f0 = val(x0, y0), f1 = val(x1, y1), t = f1 !== f0 ? clamp((thr - f0) / (f1 - f0), 0, 1) : 0.5;
+      out.push((x0 + (x1 - x0) * t + 0.5) / K, (y0 + (y1 - y0) * t + 0.5) / K);
+    };
+    const loops = [];
+    for (const s of Array.from(next.keys())) {
+      if (!next.has(s)) continue;
+      const pts = [];
+      let k = s, guard = 0;
+      while (k !== undefined && guard++ < 400000) {
+        pos(k, pts);
+        const n = next.get(k); next.delete(k); k = n;
+        if (k === s) break;
+      }
+      if (pts.length >= 8) loops.push(pts);
+    }
+    return loops;
+  },
+  // Smooth outline of one faction's land: sample ownership twice per cell, blur it (about 0.7 cells) and
+  // trace the 0.5 level. Stair-stepped diagonals become clean curves and corners round off, while straight
+  // borders stay where they are. Where two factions touch, their blurred fields add up to 1, so both
+  // outlines land on exactly the same line: no gaps or overlaps between neighbours.
+  blob(own, w, f, x0, y0, x1, y1) {
+    const P = 3, K = 2, bx = x0 - P, by = y0 - P;
+    const W = (x1 - x0 + 1 + 2 * P) * K, H = (y1 - y0 + 1 + 2 * P) * K, n = W * H;
+    let a = this._a, b = this._b;
+    if (!a || a.length < n) { a = this._a = new Float32Array(n); b = this._b = new Float32Array(n); }
+    a.fill(0, 0, n);
+    for (let cy = y0; cy <= y1; cy++) {
+      const row = cy * w, sy = (cy - by) * K;
+      for (let cx = x0; cx <= x1; cx++) if (own[row + cx] === f) { const i = sy * W + (cx - bx) * K; a[i] = a[i + 1] = a[i + W] = a[i + W + 1] = 1; }
+    }
+    // two passes of a 1-4-6-4-1 binomial along each axis (the padding keeps the taps inside the box)
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < H; y++) {
+        const r = y * W;
+        b[r] = b[r + 1] = b[r + W - 2] = b[r + W - 1] = 0;
+        for (let x = 2; x < W - 2; x++) { const i = r + x; b[i] = (6 * a[i] + 4 * (a[i - 1] + a[i + 1]) + a[i - 2] + a[i + 2]) * 0.0625; }
+      }
+      for (let x = 0; x < W; x++) { a[x] = a[x + W] = a[n - W + x] = a[n - 2 * W + x] = 0; }
+      for (let y = 2; y < H - 2; y++) {
+        const r = y * W;
+        for (let x = 0; x < W; x++) { const i = r + x; a[i] = (6 * b[i] + 4 * (b[i - W] + b[i + W]) + b[i - 2 * W] + b[i + 2 * W]) * 0.0625; }
+      }
+    }
+    const loops = this.iso(a, W, H, K, 0.5);
+    for (const l of loops) for (let i = 0; i < l.length; i += 2) { l[i] += bx; l[i + 1] += by; }
+    return loops;
+  },
+  area(l) { let a = 0; for (let i = 0, n = l.length; i < n; i += 2) { const j = (i + 2) % n; a += l[i] * l[j + 1] - l[j] * l[i + 1]; } return a / 2; },
+  raw(loops) {
+    const path = new Path2D();
+    for (const l of loops) { path.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]); path.closePath(); }
+    return path;
   },
   chaikin(p, iters) {
     for (let it = 0; it < iters; it++) {
@@ -2921,18 +3419,50 @@ class Renderer {
     this.voidMask = vd;
     // Everything is kept as vector paths and drawn per frame, culled to the view, so it stays sharp at any zoom.
     const F = { depth: 1.1 };
-    F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 3, 2.2);
+    if (m.field) {
+      // Soft outline: the field's zero line. Loops that wind like the biggest one bound land; the rest
+      // are holes in it (pillars, maze walls, a donut's middle) and are drawn as raised walls.
+      const loops = Contour.iso(m.field, m.fw, m.fh, Maps.FK, 0);
+      let big = 0; for (const l of loops) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big)) big = a; }
+      const outer = loops.filter(l => Contour.area(l) * big > 0), inner = loops.filter(l => Contour.area(l) * big <= 0 && Math.abs(Contour.area(l)) > 0.3);
+      F.land = Contour.raw(outer);
+      F.softWalls = inner.length ? Contour.raw(inner) : null;
+      // territory may round over the edge a touch, never further
+      const lip = Contour.iso(m.field, m.fw, m.fh, Maps.FK, -0.32);
+      let big2 = 0; for (const l of lip) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big2)) big2 = a; }
+      F.clip = Contour.raw(lip.filter(l => Contour.area(l) * big2 > 0));
+    } else F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 3, 2.2);
     const ice = Contour.trace(w, h, i => m.floor[i] === FLOOR_ICE, 0, 0, w - 1, h - 1);
     F.ice = ice.length ? Contour.path(ice, 2) : null;
     const mud = Contour.trace(w, h, i => m.floor[i] === FLOOR_MUD, 0, 0, w - 1, h - 1);
     F.mud = mud.length ? Contour.path(mud, 2) : null;
     F.dots = [];
     if (F.mud) { const r = new RNG(m.def.seed); for (let k = 0; k < w * h / 40; k++) { const x = r.next() * w, y = r.next() * h, rad = r.range(0.25, 0.6); if (m.floor[(y | 0) * w + (x | 0)] === FLOOR_MUD) F.dots.push(x, y, rad); } }
-    const wallLoops = Contour.trace(w, h, i => m.solid[i] === SOLID_WALL && !vd[i], 0, 0, w - 1, h - 1);
-    F.walls = wallLoops.length ? Contour.path(wallLoops, 2) : null;
+    // floor details: small theme marks (tufts, cracks, sprinkles...) in chunks, so only what is on screen is drawn
+    F.decals = new Map(); F.decalCS = 32;
+    {
+      const r = new RNG((m.def.seed || 1) ^ 0x5eed), kind = DECALS[m.def.theme] || 'plus';
+      let land = 0; for (let i = 0; i < w * h; i++) if (!m.solid[i]) land++;
+      const n = Math.round(land / (m.def.detail ? 13 : 32));
+      for (let k = 0, tries = 0; k < n && tries < n * 4; tries++) {
+        const x = r.range(1, w - 1), y = r.range(1, h - 1), i = (y | 0) * w + (x | 0);
+        if (m.solid[i] || m.floor[i]) continue;
+        if (m.field && Maps.field(m, x, y) < 0.8) continue;
+        k++;
+        const key = ((y / F.decalCS) | 0) * 1000 + ((x / F.decalCS) | 0);
+        let path = F.decals.get(key); if (!path) F.decals.set(key, path = new Path2D());
+        decal(path, kind, x, y, r);
+      }
+    }
+    if (m.field) F.walls = F.softWalls;
+    else {
+      const wallLoops = Contour.trace(w, h, i => m.solid[i] === SOLID_WALL && !vd[i], 0, 0, w - 1, h - 1);
+      F.walls = wallLoops.length ? Contour.path(wallLoops, 2) : null;
+    }
     F.c = {
       side: shade(th.floorB, th.dark ? -0.35 : -0.28), side2: shade(th.floorB, th.dark ? -0.2 : -0.14),
       edge: shade(th.floorB, th.dark ? -0.45 : -0.32), mudDot: shade(th.mud, -0.18), wallEdge: shade(th.wall, -0.35),
+      decal: th.dark ? shade(th.floorB, 0.22) : shade(th.floorB, -0.09),
     };
     this.floorPaths = F;
   }
@@ -2951,6 +3481,13 @@ class Renderer {
       for (let x = x0 - (x0 % 2); x <= x1; x += 2) { g.moveTo(x, y0); g.lineTo(x, y1); }
       for (let y = y0 - (y0 % 2); y <= y1; y += 2) { g.moveTo(x0, y); g.lineTo(x1, y); }
       g.stroke();
+    }
+    if (F.decals.size) {
+      const cs = F.decalCS;
+      g.strokeStyle = F.c.decal; g.fillStyle = F.c.decal; g.lineWidth = 0.13; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let cy = Math.floor(y0 / cs); cy <= Math.floor(y1 / cs); cy++) for (let cx = Math.floor(x0 / cs); cx <= Math.floor(x1 / cs); cx++) {
+        const p = F.decals.get(cy * 1000 + cx); if (p) g.stroke(p);
+      }
     }
     if (F.ice) {
       g.fillStyle = th.ice; g.fill(F.ice);
@@ -3031,8 +3568,14 @@ class Renderer {
     const fa = world.factions[f];
     if (!fa || fa.count <= 0 || fa.maxX < 0) { this.paths.delete(f); return; }
     const own = world.owner;
-    const loops = Contour.trace(world.w, world.h, i => own[i] === f, fa.minX, fa.minY, fa.maxX, fa.maxY);
-    this.paths.set(f, Contour.path(loops, 3, 1.9));
+    const loops = Contour.blob(own, world.w, f, fa.minX, fa.minY, fa.maxX, fa.maxY), path = new Path2D();
+    for (let l of loops) {
+      l = Contour.chaikin(l, 2); // the iso line has a point every half cell; this takes the last edge off it
+      path.moveTo(l[0], l[1]);
+      for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
+      path.closePath();
+    }
+    this.paths.set(f, path);
   }
 
   onEvents(events, world, meId, audio) {
@@ -3067,7 +3610,7 @@ class Renderer {
           if (near) this.deathFx(e.x, e.y, e.color, p ? p.deathFx : 'pop');
           if (e.pid === meId) { this.cam.shake = 1; this.flash = 0.5; this.flashColor = '#ff5a6e'; if (audio) audio.death(); }
           else if (e.by === meId) { this.fx.popup(e.x, e.y - 1, 'Cut!', '#ff5fa2', true); this.cam.shake = Math.min(1, this.cam.shake + 0.4); if (audio) audio.kill(); }
-          else if (near && audio) audio.distantPop();
+          else if (near && audio) audio.distantPop(me ? clamp((e.x - me.x) / 25, -1, 1) : 0);
           break;
         }
         case 'powerup': {
@@ -3204,7 +3747,9 @@ class Renderer {
   }
 
   drawTerritories(g, world, z) {
-    const depth = 0.42;
+    const depth = 0.42, F = this.floorPaths;
+    g.save();
+    if (F.clip) g.clip(F.clip, 'evenodd');
     g.save(); g.translate(0, depth);
     for (const [f, path] of this.paths) {
       const fa = world.factions[f]; if (!fa) continue;
@@ -3229,6 +3774,7 @@ class Renderer {
       }
       g.lineWidth = Math.max(0.09, 1.6 / z); g.strokeStyle = s && s.sig ? shade(s.b, -0.2) : shade(fa.color, -0.55); g.stroke(path);
     }
+    g.restore();
   }
 
   drawStorm(g, world, view) {
@@ -3519,7 +4065,7 @@ class Input {
     window.addEventListener('blur', () => { this.keys.clear(); this.turn = 0; this.release(); });
   }
   reset() { this.target = null; this.turn = 0; this.ability = false; this.keys.clear(); this.release(); this.mouseActive = false; }
-  release() { this.steerId = null; this.stick.classList.remove('on'); }
+  release() { this.steerId = null; this.stick.classList.remove('on', 'idle'); clearTimeout(this.idleT); }
   down(e) {
     if (!this.enabled) return;
     if (e.pointerType === 'mouse') {
@@ -3539,8 +4085,7 @@ class Input {
       const r = this.fixedCenter();
       this.anchor = { x: r.x, y: r.y };
     } else this.anchor = { x: e.clientX, y: e.clientY };
-    this.knob = { x: e.clientX, y: e.clientY };
-    this.stick.classList.add('on');
+    this.knob = { x: e.clientX, y: e.clientY }; this.lastKnob = null;
     this.paintStick();
     if (s === 'fixed') this.steer(e.clientX, e.clientY);
   }
@@ -3561,7 +4106,7 @@ class Input {
     this.steer(e.clientX, e.clientY);
   }
   steer(x, y) {
-    const R = 58 * (this.settings.stickSize || 1), dead = 7;
+    const R = 50 * (this.settings.stickSize || 1), dead = 7;
     let dx = x - this.anchor.x, dy = y - this.anchor.y;
     let len = Math.hypot(dx, dy);
     if (len > R && this.scheme === 'float') {
@@ -3574,9 +4119,19 @@ class Input {
     this.knob = { x: this.anchor.x + (len > R ? dx / len * R : dx), y: this.anchor.y + (len > R ? dy / len * R : dy) };
     this.paintStick();
   }
+  // The stick stays faint and fades further while your thumb holds still, so it never hides the arena.
   paintStick() {
+    const st = this.settings, R = 50 * (st.stickSize || 1), look = st.stickLook || 'faint';
+    this.stick.className = 'stick on stick--' + look + (this.stick.classList.contains('idle') ? ' idle' : '');
+    this.stick.style.setProperty('--r', R + 'px');
     this.stick.style.transform = `translate(${this.anchor.x}px, ${this.anchor.y}px)`;
     this.knobEl.style.transform = `translate(${this.knob.x - this.anchor.x}px, ${this.knob.y - this.anchor.y}px)`;
+    const k = this.knob, last = this.lastKnob || k;
+    if (Math.abs(k.x - last.x) + Math.abs(k.y - last.y) > 4 || !this.lastKnob) {
+      this.lastKnob = { x: k.x, y: k.y };
+      this.stick.classList.remove('idle');
+      clearTimeout(this.idleT); this.idleT = setTimeout(() => this.stick.classList.add('idle'), 650);
+    }
   }
   up(e) {
     if (e.pointerType === 'mouse') return;
@@ -4504,7 +5059,7 @@ class Host {
   constructor(game, code) {
     this.game = game; this.code = code;
     this.clients = new Map();
-    this.settings = { mode: 'blitz', map: 'first-loop', bots: 6, fair: true };
+    this.settings = { mode: 'blitz', map: 'first-loop', bots: 8, fair: true };
     this.state = 'lobby';
     this.sent = new Map(); // pid -> {ver, len}
     this.metaVer = 0; this.metaSent = -1; this.puKey = '';
@@ -4526,15 +5081,30 @@ class Host {
     cl.link.acceptOffer(sdp).then(ans => this.tracker.answer(ws, peer, offerId, ans)).catch(() => this.drop(cl, 'failed'));
     setTimeout(() => { if (this.clients.get(peer) === cl && !cl.link.isOpen) this.drop(cl, 'failed'); }, 20000);
   }
-  // nearby party: a phone's packed offer arrives by QR or text; returns the packed answer to show back
-  async acceptLocal(text) {
-    const d = Sig.unpack(text);
-    if (!d || d.type !== 'offer') throw new Error('badcode');
+  // Nearby party, captain first: the captain shows a code (an offer made for the next phone), that phone
+  // scans it and shows its answer, and the captain scans the answer back. One spare offer is kept ready.
+  async localOffer(fresh) {
+    const pn = this.pendingNear;
+    if (pn && !fresh && this.clients.get(pn.cl.id) === pn.cl && performance.now() - pn.t < 4 * 60 * 1000) return pn.code;
+    if (pn) { this.pendingNear = null; this.drop(pn.cl, 'expired'); }
     if ([...this.clients.values()].filter(c => c.profile).length >= 7) throw new Error('full');
     const id = 'near-' + Math.random().toString(36).slice(2, 8);
     const cl = this.addLink(id, NET.LAN_ICE);
-    try { const ans = await cl.link.acceptOffer(d, 1500); setTimeout(() => { if (this.clients.get(id) === cl && !cl.link.isOpen) this.drop(cl, 'failed'); }, 90000); return { cl, code: Sig.pack(ans) }; }
-    catch (e) { this.drop(cl, 'failed'); throw e; }
+    try {
+      const code = Sig.pack(await cl.link.makeOffer(1500));
+      this.pendingNear = { cl, code, t: performance.now() };
+      return code;
+    } catch (e) { this.drop(cl, 'failed'); throw e; }
+  }
+  async acceptLocalAnswer(text) {
+    const d = Sig.unpack(text);
+    if (!d || d.type !== 'answer') throw new Error('badcode');
+    const pn = this.pendingNear;
+    if (!pn || this.clients.get(pn.cl.id) !== pn.cl) throw new Error('gone');
+    await pn.cl.link.acceptAnswer(d);
+    this.pendingNear = null;
+    setTimeout(() => { if (this.clients.get(pn.cl.id) === pn.cl && !pn.cl.link.isOpen) this.drop(pn.cl, 'failed'); }, 30000);
+    return pn.cl;
   }
   // also used by nearby parties, where the offer arrives by QR code instead of a tracker
   addLink(id, ice) {
@@ -4841,16 +5411,14 @@ class NetClient {
     if (!offers.length) return this.game.onNet('error', { e: 'rtc' });
     if (this.tracker) this.tracker.sendOffers(offers);
   }
-  // nearby party: make one offer and return it packed for a QR code
-  async localOffer() {
+  // nearby party: answer the captain's scanned code; returns our answer packed for a QR code
+  async localJoin(text) {
+    const d = Sig.unpack(text);
+    if (!d || d.type !== 'offer') throw new Error('badcode');
+    const old = this.links.get('near'); if (old) old.close();
     const lk = this.makeLink(NET.LAN_ICE);
     this.links.set('near', lk);
-    return Sig.pack(await lk.makeOffer(1500));
-  }
-  async localAnswer(text) {
-    const d = Sig.unpack(text), lk = this.links.get('near');
-    if (!d || d.type !== 'answer' || !lk) throw new Error('badcode');
-    await lk.acceptAnswer(d);
+    return Sig.pack(await lk.acceptOffer(d, 1500));
   }
   makeLink(ice) {
     const lk = new Link({
@@ -4954,7 +5522,7 @@ const thumbCache = new Map();
 function mapThumb(def, px = 84) {
   const key = [def.shape, def.theme, def.hazard, def.type, def.seed, px].join('|');
   if (thumbCache.has(key)) { const c = thumbCache.get(key); const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.className = 'thumb'; n.getContext('2d').drawImage(c, 0, 0); return n; }
-  const m = Maps.build({ ...def, size: 90 }), th = m.theme;
+  const m = Maps.build({ ...def, size: 90, lite: true }), th = m.theme;
   const c = document.createElement('canvas'); c.width = c.height = px * 2;
   const g = c.getContext('2d');
   g.fillStyle = th.void; g.fillRect(0, 0, c.width, c.height);
@@ -5049,7 +5617,7 @@ function deathPreview(id, px = 64) {
 function rarityDot(r) { return h('i', { class: 'rar', style: { background: RARITY[r].color } }); }
 
 const UI = {
-  sel: { mode: 'classic', mapIdx: 0, kind: 'map', lab: { shape: 'circle', theme: 'glacier', hazard: 'ice' } },
+  sel: { mode: 'arena', mapIdx: 0, kind: 'map', lab: { shape: 'circle', theme: 'glacier', hazard: 'ice' } },
   tab: 'play',
   init() {
     this.root = document.getElementById('ui');
@@ -5058,12 +5626,12 @@ const UI = {
     this.modalEl.addEventListener('pointerdown', e => { if (e.target === this.modalEl && this.modalDismiss) this.closeModal(); });
     document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.btn,.chip,.tab,.item,.card--btn,.hex,.tier'); if (b && !b.disabled) { Sound.init(); Sound.click(); Haptics.buzz(6); } }, true);
     const saved = Progress.S.ui || {};
-    if (saved.mode && MODES[saved.mode]) this.sel.mode = saved.mode;
+    if (saved.mode && MODES[saved.mode] && saved.arenas) this.sel.mode = saved.mode; // the live arenas are the default once
     if (typeof saved.mapIdx === 'number') this.sel.mapIdx = saved.mapIdx;
     if (saved.kind) this.sel.kind = saved.kind;
     if (saved.lab) this.sel.lab = saved.lab;
   },
-  remember() { Progress.S.ui = { mode: this.sel.mode, mapIdx: this.sel.mapIdx, kind: this.sel.kind, lab: this.sel.lab }; Progress.save(); },
+  remember() { Progress.S.ui = { mode: this.sel.mode, mapIdx: this.sel.mapIdx, kind: this.sel.kind, lab: this.sel.lab, arenas: true }; Progress.save(); },
   clear() { this.root.innerHTML = ''; },
   mount(el) { this.clear(); this.root.append(el); this.current = el; return el; },
   // Toasts never show during a match: they wait until it ends, unless the match itself is affected (urgent).
@@ -5126,7 +5694,7 @@ const UI = {
   },
   home() {
     const S = Progress.S, sel = this.sel;
-    if (!Progress.modeUnlocked(sel.mode)) sel.mode = 'classic';
+    if (!Progress.modeUnlocked(sel.mode)) sel.mode = 'arena';
     const logo = h('div');
     logo.innerHTML = `<svg class="logo${this.introDone ? '' : ' is-intro'}" viewBox="0 0 364 150" role="img" aria-label="LASSO">
       <ellipse class="claim" cx="182" cy="72" rx="160" ry="54" opacity=".95"/>
@@ -5168,7 +5736,8 @@ const UI = {
         locked ? h('div', { class: 't2 muted', style: { fontSize: '13px', marginTop: '6px' } }, `Unlocks at level ${cur.def.lvl}`) : best ? h('div', { class: 'muted', style: { fontSize: '13px', marginTop: '6px' } }, `Your best: ${fmtPct(best)}`) : null,
         sel.kind === 'lab' ? h('button', { class: 'btn btn--small', style: { marginTop: '8px' }, onclick: () => this.labModal() }, icon('flask'), 'Edit map') : null)),
       h('button', { class: 'btn btn--icon btn--small', 'aria-label': 'Next map', onclick: () => cycle(1) }, icon('next')));
-    const play = h('button', { class: 'btn btn--sun btn--play sticker--none', disabled: locked, onclick: () => this.startSelected() }, icon('play', 'ico ico--lg'), 'Play');
+    const arenaMode = sel.mode === 'arena';
+    const play = h('button', { class: 'btn btn--sun btn--play sticker--none', disabled: locked && !arenaMode, onclick: () => this.startSelected() }, icon('play', 'ico ico--lg'), arenaMode ? 'Drop in' : 'Play');
     const dailyOk = S.level >= UNLOCKS.daily || S.asc;
     const dd = dailyDef();
     const row = h('div', { class: 'row' },
@@ -5177,12 +5746,34 @@ const UI = {
     const extra = [];
     if (location.protocol.startsWith('http')) extra.push(h('a', { class: 'btn btn--ghost btn--small', href: 'lasso-offline.html', download: 'lasso.html', style: { textDecoration: 'none', alignSelf: 'center' } }, icon('download'), 'Download to play offline'));
     const scr = h('div', { class: 'screen home' }, h('div', { class: 'veil', style: { background: 'linear-gradient(180deg, rgba(79,124,240,.55) 0%, rgba(79,124,240,.15) 40%, rgba(79,124,240,.78) 75%)' } }), this.topbar(),
-      h('div', { class: 'scroll', style: { display: 'flex', flexDirection: 'column', justifyContent: 'center' } }, h('div', { class: 'col' }, logo, modes, h('p', { class: 'mode-blurb' }, MODES[sel.mode].blurb), mapcard, play, row, extra)),
+      h('div', { class: 'scroll', style: { display: 'flex', flexDirection: 'column', justifyContent: 'center' } }, h('div', { class: 'col' }, logo, modes, h('p', { class: 'mode-blurb' }, MODES[sel.mode].blurb), arenaMode ? this.arenaPanel() : mapcard, play, row, extra)),
       this.tabs());
     this.mount(scr);
   },
+  // live status of the three arenas, refreshed while the home screen is up
+  arenaPanel() {
+    const box = h('div', { class: 'panel arenas', 'aria-live': 'off' });
+    const fill = () => {
+      const A = Game.arenas || [];
+      box.replaceChildren(...[0, 1, 2].map(i => {
+        const a = A.find(x => x.slot === i);
+        if (!a) return h('div', { class: 'arena' }, h('b', { class: 'n' }, `${i + 1}`), h('div', { class: 'grow' }, h('div', { class: 't1' }, 'Getting ready'), h('div', { class: 't2' }, 'Bots are taking their places')));
+        const w = a.world, rk = w._rank || w.ranking(), top = rk[0], n = w.players.filter(p => p && !p.gone).length, alive = w.players.filter(p => p && !p.gone && p.alive).length;
+        const t = MAP_TYPES[w.map.type] && w.map.type !== 'standard' ? ` (${MAP_TYPES[w.map.type].name})` : '';
+        return h('div', { class: 'arena' + (Game.world === w ? ' is-shown' : '') },
+          h('b', { class: 'n' }, `${i + 1}`),
+          h('div', { class: 'grow' }, h('div', { class: 't1' }, w.map.def.name + t), h('div', { class: 't2' }, w.over ? 'Round over, starting a new one' : `${alive} of ${n} players in, round ${a.round}`)),
+          top && !w.over ? h('div', { class: 'lead-pct' }, h('i', { style: { background: top.color } }), h('span', null, top.name), h('b', null, fmtPct(top.pct))) : null);
+      }));
+    };
+    fill();
+    const iv = setInterval(() => { if (!box.isConnected) return clearInterval(iv); fill(); }, 1000);
+    return box;
+  },
   startSelected() {
-    const sel = this.sel; let def = this.currentDef();
+    const sel = this.sel;
+    if (sel.mode === 'arena') return Game.playArena();
+    let def = this.currentDef();
     if (sel.kind === 'random') { const r = new RNG(Date.now() >>> 0); def = { id: 'random', name: 'Random', shape: r.pick(SHAPE_ORDER), theme: r.pick(THEME_ORDER), hazard: r.pick(HAZARD_ORDER), type: r.chance(0.4) ? r.pick(TYPE_ORDER) : 'standard' }; }
     Game.startSolo({ mode: sel.mode, def: { ...def, seed: (Math.random() * 1e9) >>> 0 }, mapId: sel.kind === 'map' ? def.id : null });
   },
@@ -5413,7 +6004,7 @@ const UI = {
     const done = () => { S.name = cleanName(inp.value || ('Player' + Math.floor(Math.random() * 900 + 100))); Progress.save(); this.closeModal(); this.render(); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(); });
     this.modal([h('h2', null, first ? 'Welcome to LASSO' : 'Your name'),
-      first ? h('p', null, 'Leave your land to draw a trail. Come back to claim everything inside the loop. If anyone touches your trail before you get home, you pop.') : null,
+      first ? h('p', null, 'Leave your land to draw a trail. Come back to claim everything inside the loop. If a rival runs right through your trail before you get home, you pop. Crossing your own trail is fine.') : null,
       h('label', { class: 'field' }, 'Name shown above your head', inp),
       h('button', { class: 'btn btn--sun btn--wide', onclick: done }, first ? "Let's go" : 'Save')], !first);
     setTimeout(() => inp.focus(), 50);
@@ -5446,8 +6037,11 @@ const UI = {
     this.modal([h('h2', null, 'Settings'),
       range('Sound effects', 'sfx', 0, 1, 0.05), toggle('Music', 'musicOn'), range('Music volume', 'music', 0, 1, 0.05), toggle('Vibration', 'haptics'),
       seg('Touch steering', 'controls', [['float', 'Drag anywhere'], ['fixed', 'Fixed stick'], ['tap', 'Tap sides']]),
-      range('Stick size', 'stickSize', 0.7, 1.5, 0.05), toggle('Left-handed buttons', 'leftHanded'), toggle('Second finger uses ability', 'twoFinger'),
-      seg('Bot difficulty', 'difficulty', [['chill', 'Chill'], ['normal', 'Normal'], ['spicy', 'Spicy']]),
+      range('Stick size', 'stickSize', 0.7, 1.5, 0.05), seg('Stick look', 'stickLook', [['faint', 'Faint'], ['bold', 'Bold'], ['hidden', 'Hidden']]), toggle('Left-handed buttons', 'leftHanded'), toggle('Second finger uses ability', 'twoFinger'),
+      seg('Bot difficulty', 'difficulty', [['chill', 'Chill'], ['normal', 'Normal'], ['spicy', 'Spicy'], ['brutal', 'Brutal']]),
+      seg('Bot aggression', 'botAggro', [['calm', 'Calm'], ['normal', 'Normal'], ['fierce', 'Fierce']]),
+      seg('Bots per arena', 'arenaBots', [[8, '8'], [14, '14'], [20, '20'], [26, '26']]),
+      h('p', { class: 'muted', style: { fontSize: '13px', margin: '-4px 0 0' } }, 'Calm: one bot at a time may chase you. Fierce: up to three, and they go for cuts more often.'),
       seg('Graphics', 'quality', [['auto', 'Auto'], ['high', 'High'], ['mid', 'Medium'], ['low', 'Low']]),
       toggle('Reduce motion', 'reducedMotion'),
       h('p', { class: 'muted', style: { fontSize: '13px' } }, 'Keyboard: arrows or WASD to steer, Space for your ability, Esc to pause. With a mouse, the head follows the pointer and a click uses your ability.'),
@@ -5463,7 +6057,7 @@ const UI = {
     const offline = !navigator.onLine || !window.RTCPeerConnection;
     const note = offline ? h('div', { class: 'card', style: { background: 'var(--sun)' } }, icon('wifi', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, navigator.onLine ? 'Online rooms are not available in this browser' : 'You are offline'), h('div', { class: 't2' }, 'Phones next to you can still play together with a nearby party. Create room starts a match with bots in every seat.'))) : null;
     const nearby = h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Nearby party'),
-      h('p', { class: 'muted', style: { margin: 0 } }, 'No internet needed. Phones on the same Wi-Fi or phone hotspot connect directly. One phone is the captain and picks the game; the others scan in, and bots fill the empty seats.'),
+      h('p', { class: 'muted', style: { margin: 0 } }, 'No internet needed, even in airplane mode. Keep Wi-Fi on and share one Wi-Fi network or a phone hotspot. The captain shows a code, each friend scans it and shows a reply, the captain scans that, and bots fill the empty seats.'),
       h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', onclick: () => Game.partyCaptain() }, icon('crown'), 'Be the captain'), h('button', { class: 'btn', onclick: () => this.partyJoinModal() }, icon('camera'), 'Join a captain')));
     this.page('Play with friends', [h('p', { class: 'lead' }, 'Start a room and share the code. Friends join from the website, from their phone or from the offline file, as long as they are online. Your device hosts the match and runs the bots. With no connection, bots take the other seats.'), note,
       h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Join a room'), h('label', { class: 'field' }, codeIn), h('button', { class: 'btn btn--sun btn--wide', onclick: join }, 'Join')),
@@ -5489,9 +6083,9 @@ const UI = {
     if (host) {
       const s = settings;
       const seg = (label, key, opts) => h('div', { class: 'field' }, label, h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(s[key] === v), onclick: () => { s[key] = v; Game.host.broadcastLobby(); this.lobby(); } }, l))));
-      set.push(seg('Mode', 'mode', MODE_ORDER.filter(m => m !== 'duel').map(m => [m, MODES[m].name])),
+      set.push(seg('Mode', 'mode', MODE_ORDER.filter(m => m !== 'duel' && m !== 'arena').map(m => [m, MODES[m].name])),
         seg('Map', 'map', MAPS.filter(m => Progress.mapUnlocked(m)).map(m => [m.id, m.name]).concat([['random', 'Random']])),
-        seg('Bots', 'bots', [[0, 'None'], [3, '3'], [6, '6'], [9, '9'], [12, '12']]),
+        seg('Bots', 'bots', [[0, 'None'], [4, '4'], [8, '8'], [12, '12'], [16, '16']]),
         seg('Fair play', 'fair', [[true, 'On: no perks, everyone dashes'], [false, 'Off: perks and abilities']]));
     }
     const nearP = host ? Game.host.local : Game.client && !Game.client.code, boss = nearP ? 'captain' : 'host';
@@ -5525,14 +6119,17 @@ const UI = {
     return h('details', { class: 'paste' }, h('summary', null, label), ta, h('button', { class: 'btn btn--small', onclick: () => onText(ta.value.trim()) }, 'Use this code'));
   },
   stopScan() { if (this.scanStop) { const f = this.scanStop; this.scanStop = null; f(); } },
-  // camera QR scanner: BarcodeDetector where the browser has it, our own decoder everywhere else
+  // Live camera scanning: BarcodeDetector where the browser has it, our own decoder everywhere else.
+  // Resolves to 'ok', 'denied' or 'nocam'.
   async scanInto(box, onText) {
     this.stopScan();
-    const say = t => { box.replaceChildren(h('p', { class: 'muted', style: { margin: 0, textAlign: 'center' } }, t)); };
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return say('This browser cannot use the camera here. Use the text code instead.');
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
-    catch (e) { return say('No camera access. Allow the camera, or use the text code instead.'); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+    catch (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'denied';
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); } catch (e2) { return e2 && e2.name === 'NotAllowedError' ? 'denied' : 'nocam'; }
+    }
+    if (!box.isConnected) { stream.getTracks().forEach(t => t.stop()); return 'ok'; }
     let live = true;
     const stop = () => { live = false; stream.getTracks().forEach(t => t.stop()); };
     this.scanStop = stop;
@@ -5544,6 +6141,7 @@ const UI = {
     const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
     const tick = async () => {
       if (!live) return;
+      if (!box.isConnected) return stop();
       let txt = null;
       try {
         if (det) { const r = await det.detect(v); if (r.length) txt = r[0].rawValue; }
@@ -5557,47 +6155,122 @@ const UI = {
       setTimeout(tick, det ? 120 : 180);
     };
     tick();
+    return 'ok';
   },
-  async partyJoinModal() {
-    this.modal([h('h2', null, 'Join a captain'), h('p', null, 'Making your code...')], false);
-    let code;
-    try { code = await Game.partyJoin(); } catch (e) { code = null; }
-    if (!code) { this.modal([h('h2', null, 'Join a captain'), h('p', null, 'This browser could not make a connection code. Try another browser on this phone.'), h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveNet(); this.closeModal(); } }, 'Close')]); return; }
-    const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, '');
-    const cam = h('div', { class: 'scanbox' });
-    const reply = async txt => {
-      try { await Game.partyReply(txt); } catch (e) { status.textContent = 'That is not a captain reply. Scan the code the captain shows after adding you.'; return this.scanInto(cam, reply); }
-      status.textContent = 'Connecting to the captain...';
-      cam.replaceChildren();
+  // read a QR code from a photo (the fallback when the page cannot open the camera itself)
+  async decodePhoto(file) {
+    let img = null;
+    try { img = await createImageBitmap(file); } catch (e) {
+      img = await new Promise(res => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => res(null); im.src = u; });
+    }
+    if (!img) return null;
+    try { if ('BarcodeDetector' in window) { const r = await new BarcodeDetector({ formats: ['qr_code'] }).detect(img); if (r.length) return r[0].rawValue; } } catch (e) { /* fall through */ }
+    if (typeof QR === 'undefined') return null;
+    const W = img.width, H = img.height;
+    for (const side of [1000, 1400, 700]) {
+      const k = Math.min(1, side / Math.max(W, H)), w = Math.round(W * k), hh = Math.round(H * k);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, hh);
+      try { const r = QR.decode(g.getImageData(0, 0, w, hh)); if (r) return r.text; } catch (e) { /* try another size */ }
+    }
+    return null;
+  },
+  // A scanner block: asks for the camera plainly before the browser's prompt, starts right away when the
+  // camera is already allowed, and always offers a photo or pasted text instead.
+  scanner(onText, pasteLabel) {
+    const box = h('div', { class: 'scanbox' }), note = h('p', { class: 'muted scanmsg' }, '');
+    const gate = (msg, btn) => box.replaceChildren(h('div', { class: 'camgate' }, icon('camera', 'ico ico--lg'), h('p', null, msg), btn || null));
+    const photoIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: '' });
+    photoIn.addEventListener('change', async () => {
+      const f = photoIn.files && photoIn.files[0]; photoIn.value = '';
+      if (!f) return;
+      note.textContent = 'Reading the photo...';
+      const txt = await this.decodePhoto(f);
+      if (txt && txt.startsWith(Sig.V + '~')) { note.textContent = ''; Haptics.buzz(20); onText(txt); }
+      else note.textContent = 'No LASSO code in that photo. Get closer so the code fills most of the picture, and try again.';
+    });
+    const canLive = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext !== false;
+    const start = async () => {
+      gate('Starting the camera...');
+      const r = await this.scanInto(box, onText);
+      if (r === 'denied') gate('The camera is blocked for this page. Allow it in your browser\'s settings for this site, or take a photo of the code below.', h('button', { class: 'btn btn--small', onclick: start }, 'Try again'));
+      else if (r === 'nocam') gate('No camera found. Take a photo or paste the code instead.');
+    };
+    if (!canLive) gate('This page cannot run the camera live (browsers often block it for a downloaded file). Take a photo of the code instead: it works the same.');
+    else {
+      gate('Scanning uses your camera. The picture stays on this phone: nothing is recorded or sent.', h('button', { class: 'btn btn--sun', onclick: start }, icon('camera'), 'Allow camera'));
+      if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'camera' }).then(p => { if (p.state === 'granted' && box.isConnected && !this.scanStop) start(); }).catch(() => { /* not supported: keep the button */ });
+    }
+    return h('div', { class: 'scanner' }, box,
+      h('button', { class: 'btn btn--small', style: { alignSelf: 'center' }, onclick: () => photoIn.click() }, icon('camera'), canLive ? 'Take a photo instead' : 'Take a photo of the code'),
+      photoIn, note, this.pasteField(pasteLabel, t => onText(t)));
+  },
+  // Safari only shares a phone's local network address with a page that has camera access; a quick
+  // camera grant fixes "no address" without keeping the camera on.
+  async unlockLocal() {
+    try { const st = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); st.getTracks().forEach(t => t.stop()); return true; } catch (e) { return false; }
+  },
+  netHint(e) {
+    const m = e && e.message;
+    if (m === 'nocand') return 'This phone has no local network. Turn Wi-Fi on (airplane mode is fine) and join the same Wi-Fi or phone hotspot as everyone else.';
+    if (m === 'rtc') return 'This browser cannot connect phone to phone. Try Chrome or Safari.';
+    if (m === 'full') return 'The party is full (8 players).';
+    return null;
+  },
+  // joiner: scan the captain's code, then show your reply for the captain to scan
+  partyJoinModal(msg) {
+    const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, msg || '');
+    const cancel = h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveNet(); this.closeModal(); } }, 'Cancel');
+    const got = async txt => {
+      status.textContent = 'Making your reply...';
+      let code;
+      try { code = await Game.partyJoin(txt); }
+      catch (e) {
+        if (e && e.message === 'nocand' && await this.unlockLocal()) { try { code = await Game.partyJoin(txt); } catch (e2) { e = e2; } }
+        if (!code) return this.partyJoinModal(this.netHint(e) || 'That is not a captain code. On the captain\'s phone, tap Add a phone and scan the code it shows.');
+      }
+      this.stopScan();
+      const wait = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, 'Waiting for the captain to scan it...');
+      this.modal([h('h2', null, 'Show the captain'), h('p', { class: 'lead' }, 'Step 2: hold this up so the captain can scan it.'), this.codeBox(code), wait, cancel], false);
       const c0 = Game.client;
-      setTimeout(() => { if (Game.client === c0 && c0 && !c0.connected) status.textContent = 'Could not reach the captain. Both phones need to be on the same Wi-Fi or hotspot. Cancel and try again.'; }, 15000);
+      setTimeout(() => { if (Game.client === c0 && c0 && !c0.connected && wait.isConnected) wait.textContent = 'Not connected yet. Both phones need the same Wi-Fi or hotspot (no internet needed). If the captain already scanned this, cancel and start over.'; }, 40000);
     };
-    this.modal([h('h2', null, 'Join a captain'),
-      h('p', { class: 'lead' }, 'Step 1: on the captain\'s phone, tap Add a phone and scan this.'), this.codeBox(code),
-      h('p', { class: 'lead' }, 'Step 2: scan the reply on the captain\'s screen.'),
-      cam, h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.scanInto(cam, reply) }, icon('camera'), 'Scan the reply'),
-      this.pasteField('Or paste the reply as text', reply), status,
-      h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveNet(); this.closeModal(); } }, 'Cancel')], false);
+    this.modal([h('h2', null, 'Join a captain'), h('p', { class: 'lead' }, 'Step 1: scan the code on the captain\'s screen.'), this.scanner(got, 'Or paste the captain\'s code'), status, cancel], false);
   },
-  partyAddModal() {
-    const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, '');
-    const cam = h('div', { class: 'scanbox' });
-    const accept = async txt => {
-      let r;
-      try { r = await Game.partyAdd(txt); }
-      catch (e) { status.textContent = e && e.message === 'full' ? 'The party is full (8 players).' : 'That is not a LASSO join code. On the other phone, tap Join a captain first.'; return this.scanInto(cam, accept); }
-      const wait = h('p', { class: 'muted', style: { textAlign: 'center' } }, 'Waiting for them to scan it...');
-      this.modal([h('h2', null, 'Now show them this'), h('p', { class: 'lead' }, 'Let the other phone scan this reply.'), this.codeBox(r.code), wait,
-        h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Done')]);
-      const iv = setInterval(() => {
-        if (!Game.host || !Game.host.clients.has(r.cl.id)) { clearInterval(iv); if (!this.modalEl.hidden && wait.isConnected) wait.textContent = 'That phone did not connect. Add it again.'; return; }
-        if (r.cl.profile) { clearInterval(iv); if (wait.isConnected) this.closeModal(); this.toast(`${r.cl.profile.name} joined the party`, 'sun', 'check', true); if (Game.state !== 'play') this.lobby(); }
-      }, 300);
+  // captain: show a code, then scan the reply from the phone that scanned it
+  async partyAddModal(fresh) {
+    this.modal([h('h2', null, 'Add a phone'), h('p', null, 'Making your code...')], false);
+    let code;
+    try { code = await Game.partyCode(fresh); }
+    catch (e) {
+      if (e && e.message === 'nocand' && await this.unlockLocal()) { try { code = await Game.partyCode(true); } catch (e2) { e = e2; } }
+      if (!code) { this.modal([h('h2', null, 'Add a phone'), h('p', null, this.netHint(e) || 'Could not make a code. Try again.'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.partyAddModal(true) }, 'Try again'), h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Close')]); return; }
+    }
+    const show = () => { this.stopScan(); this.modal([h('h2', null, 'Add a phone'),
+      h('p', { class: 'lead' }, 'Step 1: on their phone, open Friends, tap Join a captain and scan this.'), this.codeBox(code),
+      h('button', { class: 'btn btn--sun btn--wide', onclick: () => scanStep() }, icon('camera'), 'Step 2: scan their reply'),
+      h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Close')]); };
+    const scanStep = msg => {
+      const status = h('p', { class: 'muted', style: { textAlign: 'center', margin: 0 } }, msg || '');
+      const accept = async txt => {
+        let cl;
+        try { cl = await Game.partyAdd(txt); }
+        catch (e) { return scanStep(e && e.message === 'gone' ? 'That reply belongs to an older code. Go back, let them scan your code again, then scan their new reply.' : 'That is not a reply code. Their phone shows it after scanning your code.'); }
+        status.textContent = 'Connecting...';
+        const iv = setInterval(() => {
+          if (!Game.host || !Game.host.clients.has(cl.id)) { clearInterval(iv); if (status.isConnected) status.textContent = 'That phone could not connect. Check you are on the same Wi-Fi or hotspot, then add it again.'; return; }
+          if (cl.profile) {
+            clearInterval(iv); if (status.isConnected) this.closeModal();
+            this.toast(`${cl.profile.name} joined the party`, 'sun', 'check', true);
+            if (Game.state !== 'play') this.lobby();
+            Game.partyCode(true).catch(() => {}); // a fresh code ready for the next phone
+          }
+        }, 300);
+      };
+      this.modal([h('h2', null, 'Scan their reply'), h('p', { class: 'lead' }, 'Their phone now shows a code. Scan it to let them in.'), this.scanner(accept, 'Or paste their reply'), status,
+        h('button', { class: 'btn btn--wide', onclick: show }, 'Back to my code')], false);
     };
-    this.modal([h('h2', null, 'Add a phone'), h('p', { class: 'lead' }, 'On the other phone, tap Join a captain, then scan the code it shows.'), cam,
-      this.pasteField('Or paste their code as text', accept), status,
-      h('button', { class: 'btn btn--wide', onclick: () => this.closeModal() }, 'Cancel')]);
-    this.scanInto(cam, accept);
+    show();
   },
 
   // ---------- results ----------
@@ -5605,7 +6278,8 @@ const UI = {
     const S = Progress.S;
     let head = sum.won ? (sum.reason === 'domination' ? 'Total domination!' : 'Victory!') : sum.place === 1 ? 'Top of the board' : sum.died && sum.killedBy ? `Cut by ${sum.killedBy.name}` : sum.died ? 'Popped!' : `${ordinal(sum.place)} place`;
     if (sum.mode === 'teams') head = sum.won ? 'Your team wins!' : 'Your team lost';
-    const sub = sum.mode === 'teams' ? `${TEAM_NAMES[sum.team] || ''} crew` : sum.died && sum.cause ? ({ self: 'You crossed your own trail.', hole: 'A black hole ate you.', storm: 'The storm caught you.', clash: 'Head-on crash.', swallowed: 'Your land was swallowed.', cut: 'They touched your trail before you got home.', zap: 'Zapped by lightning.' }[sum.cause] || '') : `Finished ${ordinal(sum.place)} of ${sum.players}`;
+    if (sum.mode === 'arena') head = sum.won ? `You own Arena ${sum.arena}!` : sum.arenaWinner ? `${sum.arenaWinner} won the arena` : head;
+    const sub = sum.mode === 'teams' ? `${TEAM_NAMES[sum.team] || ''} crew` : sum.died && sum.cause ? ({ self: 'You crossed your own trail.', hole: 'A black hole ate you.', storm: 'The storm caught you.', clash: 'Head-on crash.', swallowed: 'Your land was swallowed.', cut: 'A rival ran through your trail before you got home.', zap: 'Zapped by lightning.' }[sum.cause] || '') : `Finished ${ordinal(sum.place)} of ${sum.players}`;
     const stat = (v, l) => h('div', { class: 'stat' }, h('b', null, v), h('span', null, l));
     const news = [];
     for (const u of rep.levelUps) news.push(h('div', { class: 'card', style: { background: 'var(--sun)' } }, levelRing(u.level, 1), h('div', { class: 'grow' }, h('div', { class: 't1' }, `Level ${u.level}!`), h('div', { class: 't2' }, [u.reward.coins ? `${u.reward.coins} coins` : null, u.reward.basic ? 'a capsule' : null, u.reward.deluxe ? 'a deluxe capsule' : null, u.reward.gems ? `${u.reward.gems} gems` : null].filter(Boolean).join(', ') + (u.unlocks.length ? `. Unlocked: ${u.unlocks.join(', ')}.` : '.')))));
@@ -5651,7 +6325,10 @@ const HUD = {
     this.bannerGen++; this.bannerQ = []; this.bannerOn = false;
     const S = Progress.S;
     el.classList.toggle('lefty', !!S.settings.leftHanded);
-    this.board = h('div', { class: 'board', 'aria-label': 'Leaderboard' });
+    this.board = h('button', { class: 'board', 'aria-label': 'Leaderboard, tap to show everyone', 'aria-expanded': 'false' });
+    this.boardOpen = false;
+    this.board.addEventListener('pointerdown', e => e.stopPropagation());
+    this.board.addEventListener('click', () => { this.boardOpen = !this.boardOpen; this.board.setAttribute('aria-expanded', String(this.boardOpen)); this.board.classList.toggle('is-open', this.boardOpen); this.t = 0; });
     this.pct = h('div', { class: 'pct sticker' }, '0%');
     this.sub = h('div', { class: 'sub' }, '');
     this.clock = h('div', { class: 'clock sticker sticker--thin' }, '');
@@ -5685,7 +6362,7 @@ const HUD = {
   },
   hide() { const el = document.getElementById('hud'); el.hidden = true; el.innerHTML = ''; },
   say(text, sub, ms = 1400) {
-    this.center.innerHTML = ''; this.center.append(text, sub ? h('small', null, sub) : null);
+    this.center.innerHTML = ''; this.center.append(text); if (sub) this.center.append(h('small', null, sub));
     this.center.classList.remove('is-pop'); void this.center.offsetWidth; this.center.classList.add('is-pop');
     clearTimeout(this.sayT); if (ms) this.sayT = setTimeout(() => { this.center.innerHTML = ''; }, ms);
   },
@@ -5726,13 +6403,19 @@ const HUD = {
     this.t = 0.12;
     const rk = w._rank || w.ranking();
     const mine = w.mode.teams ? r => me && r.team === me.team : r => me && r.pid === me.pid;
-    const rows = rk.slice(0, 5); const mi = rk.findIndex(mine);
-    if (mi >= 5) rows.push(rk[mi]);
+    // Tap the board to open the full ranking; it grows with every player who joins.
+    const mi = rk.findIndex(mine), open = this.boardOpen && rk.length > 5;
+    const rows = open ? rk.slice() : rk.slice(0, 5);
+    if (!open && mi >= 5) rows.push(rk[mi]);
     this.board.innerHTML = '';
+    if (rk.length > 5 || w.mode.persistent) this.board.append(h('div', { class: 'bh' }, h('span', null, w.mode.persistent && game.ctx ? `Arena ${game.ctx.arena + 1}` : 'Ranking'), h('span', null, `${rk.length} ${w.mode.teams ? 'crews' : 'players'}`)));
+    const list = h('div', { class: 'rows' });
     rows.forEach(r => {
       const idx = rk.indexOf(r) + 1;
-      this.board.append(h('div', { class: 'r' + (mine(r) ? ' me' : '') + (r.nemesis ? ' nem' : '') }, h('b', null, idx), h('i', { style: { background: r.color } }), h('span', null, r.name), h('b', null, fmtPct(r.pct))));
+      list.append(h('div', { class: 'r' + (mine(r) ? ' me' : '') + (r.nemesis ? ' nem' : '') + (r.alive === false ? ' out' : '') }, h('b', null, idx), h('i', { style: { background: r.color } }), h('span', null, r.name), h('b', null, fmtPct(r.pct))));
     });
+    this.board.append(list);
+    if (rk.length > 5) this.board.append(h('div', { class: 'more' }, open ? 'Show less' : `Show all ${rk.length}`));
     const myPct = me ? (w.factions[me.fid] ? w.factions[me.fid].count / w.claimable : 0) : 0;
     this.pct.textContent = (me && me.alive ? (myPct * 100).toFixed(myPct < 0.1 ? 2 : 1) : '0') + '%';
     const alive = w.players.filter(p => p && !p.gone && p.alive).length;
@@ -5809,6 +6492,7 @@ const Game = {
     if (q !== this.renderer.quality) { this.renderer.quality = q; this.renderer.resize(); }
     this.renderer.reducedMotion = !!st.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
     const hud = document.getElementById('hud'); hud.classList.toggle('lefty', !!st.leftHanded);
+    this.applyArenaSettings();
   },
   setMenu(on) {
     if (!on) return;
@@ -5818,24 +6502,107 @@ const Game = {
     if (!this.world || !this.attractMode) this.attract();
     Sound.intensity = 0;
   },
+  // The menu backdrop is one of the live arenas, still running behind the buttons.
   attract() {
-    const rng = new RNG((Math.random() * 1e9) >>> 0);
-    const pool = MAPS.filter(m => m.hazard !== 'maze' && m.shape !== 'islands');
-    const def = { ...rng.pick(pool), seed: rng.int(1, 1e9), size: 120 };
-    const map = Maps.build(def);
-    const world = new World({ map, mode: 'classic', seed: rng.int(1, 1e9), botFactory: w => this.botSpec(w, { attract: true }, rng) });
-    for (let i = 0; i < 10; i++) world.addPlayer(this.botSpec(world, { attract: true }, rng));
-    for (let i = 0; i < 60 * 20; i++) { world.step(); world.events.length = 0; world.changes.length = 0; }
-    this.world = world; this.me = null; this.attractMode = true; this.state = 'menu'; this.net = null;
-    this.renderer.setWorld(world);
+    this.ensureArenas();
+    const a = this.arenas[this.lastArena || 0] || this.arenas[0];
+    this.world = a.world; this.me = null; this.attractMode = true; this.state = 'menu'; this.net = null;
+    this.renderer.setWorld(a.world); Sound.setMood(a.world.map.theme.dark);
   },
 
-  // ----- bots -----
+  // ----- live arenas: three local worlds full of bots that keep playing whatever you are doing -----
+  ensureArenas() {
+    if (this.arenas) return;
+    this.arenas = [this.newArena(0, 60 * 25)];
+    // the other two are built a moment later so the first screen comes up quickly
+    setTimeout(() => this.arenas.push(this.newArena(1, 60 * 25)), 1200);
+    setTimeout(() => this.arenas.push(this.newArena(2, 60 * 25)), 2600);
+  },
+  newArena(slot, warm, round = 1) {
+    const rng = new RNG((Math.random() * 1e9) >>> 0);
+    const base = rng.pick(MAPS);
+    const type = base.type || (rng.chance(0.3) ? rng.pick(TYPE_ORDER.filter(t => t !== 'standard')) : 'standard');
+    const def = { ...base, type, seed: rng.int(1, 1e9), size: C.MAP_SIZE };
+    const map = Maps.build(def);
+    const ctx = { mode: 'arena', arena: slot };
+    const world = new World({ map, mode: 'arena', seed: rng.int(1, 1e9), botCfg: botConfig(Progress.S.settings), botFactory: w => this.botSpec(w, ctx, rng) });
+    const a = { slot, world, rng, ctx, warm, acc: 0, overT: 0, round };
+    const st = Progress.S.settings; this.arenaKey = `${st.difficulty}|${st.botAggro}|${st.arenaBots}`;
+    this.fillArena(a);
+    return a;
+  },
+  arenaBotTarget(a) { return Math.round(clamp(Progress.S.settings.arenaBots || 14, 4, 30) * (a.world.map.type === 'mega' ? 1.5 : 1)); },
+  // keep an arena at the bot count from Settings (applies live)
+  fillArena(a) {
+    const w = a.world, want = this.arenaBotTarget(a);
+    const bots = w.players.filter(p => p && !p.gone && p.isBot);
+    for (let i = bots.length; i < want; i++) { const p = w.addPlayer(this.botSpec(w, a.ctx, a.rng)); if (p) p.deathFx = 'pop'; }
+    for (let i = bots.length - 1; i >= want; i--) w.removePlayer(bots[i]);
+  },
+  stepArenas(dt) {
+    if (!this.arenas) return;
+    let budget = 300; // warm-up ticks per frame, shared
+    for (const a of this.arenas) {
+      const w = a.world;
+      if (w === this.world && (this.state === 'play' || this.state === 'paused')) continue; // yours runs in simTick
+      if (a.warm > 0) { const k = Math.min(a.warm, budget); budget -= k; a.warm -= k; for (let i = 0; i < k; i++) this.arenaTick(a); continue; }
+      a.acc += dt;
+      let n = 0;
+      while (a.acc >= C.TICK && n++ < 6) { a.acc -= C.TICK; this.arenaTick(a); }
+      if (a.acc > C.TICK) a.acc = 0;
+      if (w.over) { a.overT += dt; if (a.overT > 4) this.restartArena(a); }
+    }
+  },
+  arenaTick(a) {
+    const w = a.world;
+    if (w.over) return;
+    w.step();
+    w.events.length = 0; w.changes.length = 0;
+    if (w.over) this.arenaWon(a);
+  },
+  arenaWon(a) {
+    const w = a.world, win = w.players[(w.result && w.result.winner || 1) - 1];
+    const who = win ? win.name : 'Someone', txt = `${who} owns all of Arena ${a.slot + 1}. It starts over on a new map.`;
+    if (this.state === 'play' && this.world !== w) HUD.feed(`<b>${HUD.esc(who)}</b> won Arena ${a.slot + 1}`);
+    else if (this.state === 'menu') UI.toast(txt, 'sun', 'crown');
+  },
+  restartArena(a) {
+    const i = this.arenas.indexOf(a); if (i < 0) return;
+    const b = this.newArena(a.slot, 60 * 10, a.round + 1);
+    this.arenas[i] = b;
+    if (this.state === 'menu' && this.world === a.world) { this.lastArena = a.slot; this.attract(); }
+  },
+  applyArenaSettings() {
+    const st = Progress.S.settings, key = `${st.difficulty}|${st.botAggro}|${st.arenaBots}`;
+    if (!this.arenas || key === this.arenaKey) return;
+    this.arenaKey = key;
+    const cfg = botConfig(st);
+    for (const a of this.arenas) { a.world.botCfg = cfg; for (const p of a.world.players) if (p && p.isBot) p.brain = null; this.fillArena(a); }
+  },
+  playArena() {
+    this.leaveNet();
+    this.ensureArenas();
+    const open = this.arenas.filter(a => !a.world.over);
+    if (!open.length) return UI.toast('The arenas are starting a new round. Try again in a moment.');
+    const ready = open.filter(a => a.warm <= 0);
+    const pool = ready.length ? ready : open;
+    const a = pool[(Math.random() * pool.length) | 0];
+    a.warm = 0;
+    const w = a.world, S = Progress.S, skin = SKIN[S.eq.skin] || SKIN['c-3'];
+    const me = w.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, team: -1 });
+    if (!me) return UI.toast('That arena is full. Try again.');
+    me.deathFx = S.eq.death; me.joinT = w.time;
+    this.me = me; this.world = w; this.ctx = { mode: 'arena', arena: a.slot, def: w.map.def }; this.attractMode = false; this.net = null; this.lastArena = a.slot;
+    this.begin();
+    const n = w.players.filter(p => p && !p.gone).length;
+    HUD.banner(`Arena ${a.slot + 1}: ${w.map.def.name}, ${n} players. Own 100% to win it.`, 3200, 300);
+  },
   tierWeights(ctx) {
     const S = Progress.S, L = S.level + S.asc * 25, d = S.settings.difficulty;
     if (ctx.attract) return [['rookie', 2], ['pro', 4], ['elite', 3]];
     if (d === 'chill') return [['rookie', 7], ['pro', 3]];
     if (d === 'spicy') return [['pro', 3], ['elite', 5], ['warlord', 2]];
+    if (d === 'brutal') return [['elite', 5], ['warlord', 5]];
     if (L < 4) return [['rookie', 7], ['pro', 3]];
     if (L < 12) return [['rookie', 4], ['pro', 5], ['elite', 1]];
     if (L < 25) return [['rookie', 2], ['pro', 5], ['elite', 3]];
@@ -5871,14 +6638,14 @@ const Game = {
     this.leaveNet();
     const S = Progress.S, mode = MODES[ctx.mode];
     const rng = new RNG((Math.random() * 1e9) >>> 0);
-    const def = { ...ctx.def, seed: ctx.def.seed ?? rng.int(1, 1e9), size: 150 * (mode.size || 1) };
+    const def = { ...ctx.def, seed: ctx.def.seed ?? rng.int(1, 1e9), size: C.MAP_SIZE * (mode.size || 1) };
     const map = Maps.build(def);
     let objective = null;
     if (ctx.conquest) {
       const node = CQ[ctx.conquest];
       if (['claim', 'survive', 'cuts'].includes(node.kind)) objective = { check: w => (w.tick % 30 === 0 && objectiveStars(node, this.liveSummary()) >= 3) ? 'objective' : null };
     }
-    const world = new World({ map, mode: ctx.mode, seed: rng.int(1, 1e9), objective, botFactory: w => this.botSpec(w, ctx, rng) });
+    const world = new World({ map, mode: ctx.mode, seed: rng.int(1, 1e9), objective, botCfg: botConfig(S.settings), botFactory: w => this.botSpec(w, ctx, rng) });
     const skin = SKIN[S.eq.skin] || SKIN['c-3'];
     const me = world.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, team: mode.teams ? 0 : -1 });
     me.deathFx = S.eq.death;
@@ -5902,7 +6669,7 @@ const Game = {
     if (ctx.conquest && CQ[ctx.conquest].boss) HUD.banner(`Boss fight: ${REGIONS[CQ[ctx.conquest].region].boss.name}`, 3000, 500);
     if (nemesis) HUD.banner(`Your nemesis ${nemesis.name} ${nemesis.title} is hunting you`, 3600, 700);
   },
-  playerCount(mode, map) { return map.type === 'mega' && mode.players > 2 ? Math.min(28, mode.players * 2) : mode.players; },
+  playerCount(mode, map) { return map.type === 'mega' && mode.players > 2 ? Math.min(32, Math.round(mode.players * 1.8)) : mode.players; },
   // Team bots: tiers dealt like a draft so both sides are even, and every crew gets a raider, a defender and a builder.
   fillTeams(world, ctx, rng, count) {
     const order = ['rookie', 'pro', 'elite', 'warlord'];
@@ -5924,7 +6691,7 @@ const Game = {
     this.state = 'play'; this.acc = 0; this.timeScale = 1; this.endT = 0; this.deathT = 0;
     this.touch.hidden = false; this.input.enabled = true; this.input.reset();
     this.startReal = performance.now(); this.nemesisDefeated = null; this.myDeath = null;
-    Sound.init(); Sound.intensity = 0.4;
+    Sound.init(); Sound.intensity = 0.4; Sound.setMood(this.world.map.theme.dark);
     const mt = this.world.map.type;
     HUD.say('Go!', this.ctx && this.ctx.conquest ? objectiveText(CQ[this.ctx.conquest]) : MODES[this.world.modeId].blurb, 1500);
     if (mt && mt !== 'standard') HUD.banner(`${MAP_TYPES[mt].name}: ${MAP_TYPES[mt].blurb}`, 3400, 600);
@@ -5942,11 +6709,12 @@ const Game = {
     let place;
     if (w.mode.teams) place = rk.findIndex(r => r.team === p.team) + 1;
     else if (w.modeId === 'royale') place = (res.order.indexOf(p.pid) + 1) || rk.length;
-    else if (w.modeId === 'classic' && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
+    else if ((w.modeId === 'classic' || w.mode.persistent) && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
     else place = rk.findIndex(r => r.pid === p.pid) + 1 || rk.length;
     let won = false;
     if (w.result) {
-      if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
+      if (w.mode.persistent) won = res.winner === p.pid;
+      else if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
       else if (w.modeId === 'royale') won = res.order[0] === p.pid && p.alive;
       else if (w.mode.teams) won = res.winnerTeam === p.team;
       else if (w.modeId === 'duel') won = res.reason === 'last' ? p.alive : place === 1 && finalPct > 0;
@@ -5957,21 +6725,24 @@ const Game = {
       mode: w.modeId, theme: w.map.def.theme, mapId: (this.ctx && this.ctx.mapId) || null,
       pct: Math.max(st.maxPct, finalPct), finalPct, gold: st.gold || 0, mapType: w.map.type, kills: st.kills, captures: st.captures, cells: st.cells, powerups: st.powerups, abilities: st.abilities,
       combo: st.bestCombo, life: Math.max(st.longestLife, p.alive ? w.time - st.lifeStart : 0), place, players: rk.length, won, reason: res.reason,
-      died: !p.alive, cause: this.myDeath ? this.myDeath.cause : null, killedBy: st.killedBy, duration: w.time, realDuration: (performance.now() - this.startReal) / 1000,
+      died: !p.alive, cause: this.myDeath ? this.myDeath.cause : null, killedBy: st.killedBy, duration: p.joinT != null ? w.time - p.joinT : w.time,
+      arena: w.mode.persistent ? (this.ctx && this.ctx.arena) + 1 : 0, arenaWinner: w.mode.persistent && res.winner && res.winner !== p.pid ? (w.players[res.winner - 1] || {}).name : null, realDuration: (performance.now() - this.startReal) / 1000,
       nemesisDefeated: this.nemesisDefeated, multiplayer: !!this.net, conquest: this.ctx && this.ctx.conquest, daily: this.ctx && this.ctx.daily, score: st.score, team: p.team,
     }, extra);
   },
   endSolo() {
     const w = this.world, p = this.me;
-    if (!w.result) w.finish('quit');
+    const live = w.mode.persistent;
+    if (!w.result && !live) w.finish('quit');
     const sum = this.summary(w, p);
+    if (live) w.removePlayer(p); // the arena carries on without you
     const rep = Progress.matchEnd(sum);
     this.state = 'results';
     this.touch.hidden = true; this.input.enabled = false;
     HUD.hide();
     const ctx = this.ctx;
     UI.flushToasts();
-    UI.results(sum, rep, () => this.startSolo(Object.assign({}, ctx, { def: Object.assign({}, ctx.def, { seed: ctx.conquest || ctx.daily ? ctx.def.seed : undefined }) })));
+    UI.results(sum, rep, live ? () => this.playArena() : () => this.startSolo(Object.assign({}, ctx, { def: Object.assign({}, ctx.def, { seed: ctx.conquest || ctx.daily ? ctx.def.seed : undefined }) })));
     Sound.intensity = 0;
   },
   pause() {
@@ -5980,12 +6751,21 @@ const Game = {
       UI.modal([h('h2', null, 'Menu'), h('p', null, 'The match keeps running while this is open.'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => UI.closeModal() }, 'Back to the match'), h('button', { class: 'btn btn--wide', onclick: () => UI.settings() }, 'Settings'), h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.closeModal(); this.leaveRoom(); UI.go('friends'); } }, this.net === 'host' ? 'Close the room' : 'Leave the match')]);
       return;
     }
-    this.state = 'paused';
-    UI.modal([h('h2', null, 'Paused'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.resume() }, icon('play'), 'Resume'),
-      h('button', { class: 'btn btn--wide', onclick: () => { UI.settings(); UI.onModalClose = () => this.pause(); } }, 'Settings'),
-      h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.closeModal(); this.state = 'play'; this.endSolo(); } }, 'End match')], false);
+    this.state = 'paused'; this.input.reset();
+    this.pauseMenu();
   },
-  resume() { if (this.state !== 'paused') return; UI.closeModal(); this.state = 'play'; this.last = performance.now(); },
+  // Settings opened from here comes back to this menu: re-calling pause() would bail (already paused)
+  // and leave the match frozen with nothing on screen.
+  pauseMenu() {
+    UI.modal([h('h2', null, 'Paused'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.resume() }, icon('play'), 'Resume'),
+      h('button', { class: 'btn btn--wide', onclick: () => { UI.settings(); UI.onModalClose = () => { if (this.state === 'paused') this.pauseMenu(); }; } }, 'Settings'),
+      h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.onModalClose = null; UI.closeModal(); this.state = 'play'; this.endSolo(); } }, this.world && this.world.modeId === 'arena' ? 'Leave the arena' : 'End match')], false);
+  },
+  resume() {
+    if (this.state !== 'paused') return;
+    UI.onModalClose = null; UI.closeModal();
+    this.state = 'play'; this.last = performance.now(); this.acc = 0; this.input.reset();
+  },
 
   // ----- online -----
   // With no connection (or no peer-to-peer support) a "room" becomes a match where bots take every other seat.
@@ -6018,14 +6798,15 @@ const Game = {
     this.leaveNet();
     this.host = new Host(this, null);
   },
-  async partyJoin() {
-    if (!window.RTCPeerConnection) return null;
-    this.leaveNet();
-    this.client = new NetClient(this, null);
-    return this.client.localOffer();
+  // joiner: scanned the captain's code; returns the reply code to show the captain
+  async partyJoin(text) {
+    if (!window.RTCPeerConnection) throw new Error('rtc');
+    if (!Sig.unpack(text) || Sig.unpack(text).type !== 'offer') throw new Error('badcode');
+    if (!this.client || this.client.code) { this.leaveNet(); this.client = new NetClient(this, null); }
+    return this.client.localJoin(text);
   },
-  partyReply(text) { return this.client ? this.client.localAnswer(text) : Promise.reject(new Error('gone')); },
-  partyAdd(text) { return this.host && this.host.local ? this.host.acceptLocal(text) : Promise.reject(new Error('gone')); },
+  partyCode(fresh) { return this.host && this.host.local ? this.host.localOffer(fresh) : Promise.reject(new Error('gone')); },
+  partyAdd(text) { return this.host && this.host.local ? this.host.acceptLocalAnswer(text) : Promise.reject(new Error('gone')); },
   leaveNet() {
     if (this.host) { this.host.close(); this.host = null; }
     if (this.client) { this.client.close(); this.client = null; }
@@ -6044,9 +6825,9 @@ const Game = {
     if (!def) def = { id: 'random', name: 'Random', shape: rng.pick(SHAPE_ORDER), theme: rng.pick(THEME_ORDER), hazard: rng.pick(HAZARD_ORDER), type: rng.chance(0.4) ? rng.pick(TYPE_ORDER) : 'standard' };
     const mode = MODES[s.mode];
     const humans = 1 + [...H.clients.values()].filter(c => c.profile).length;
-    const size = 150 * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 10), 0.75, 1.25);
+    const size = C.MAP_SIZE * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 14), 0.75, 1.25);
     const map = Maps.build({ ...def, seed: rng.int(1, 1e9), size });
-    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botFactory: w => this.botSpec(w, { mp: true }, rng) });
+    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botCfg: botConfig(Progress.S.settings), botFactory: w => this.botSpec(w, { mp: true }, rng) });
     const skin = SKIN[S.eq.skin] || SKIN['c-3'];
     const me = world.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, netId: 'host' });
     me.deathFx = S.eq.death;
@@ -6074,7 +6855,7 @@ const Game = {
   showEmote(pid, id) { this.emotes.set(pid, { text: EMOTES[id], t: 2.4 }); },
   onNet(type, d) {
     switch (type) {
-      case 'host-open': UI.closeModal(); UI.tab = 'friends'; UI.lobby(); break;
+      case 'host-open': UI.closeModal(); UI.tab = 'friends'; UI.lobby(); if (d.local && this.host) this.host.localOffer().catch(() => {}); break; // first code ready before Add a phone
       case 'roster': if (this.state !== 'play' && this.host) UI.lobby(); if (d.left && this.state === 'play') HUD.feed(`<b>${HUD.esc(d.left)}</b> left`); break;
       case 'joined': UI.closeModal(); UI.toast('Joined the room', 'sun', 'check'); break;
       case 'lobby': this.lastLobby = d; if (this.state !== 'play' && this.state !== 'results') UI.lobby(d); break;
@@ -6178,15 +6959,15 @@ const Game = {
 
   frame(now) {
     requestAnimationFrame(t => this.frame(t));
-    let dt = Math.min(0.1, (now - this.last) / 1000);
+    let dt = clamp((now - this.last) / 1000, 0, 0.1); // a frame stamped just before a resume would be negative
     this.last = now;
     this.frameAvg = lerp(this.frameAvg, dt * 1000, 0.05);
     this.autoTune(dt);
+    this.stepArenas(dt);
     const w = this.world;
     if (!w) return;
     if (this.state === 'menu') {
-      this.acc += dt;
-      while (this.acc >= C.TICK) { this.acc -= C.TICK; w.step(); w.events.length = 0; w.changes.length = 0; }
+      if (!this.arenas || !this.arenas.some(a => a.world === w)) { this.acc += dt; while (this.acc >= C.TICK) { this.acc -= C.TICK; w.step(); w.events.length = 0; w.changes.length = 0; } }
       this.renderer.draw(w, null, dt, { attract: true });
       return;
     }
@@ -6210,7 +6991,9 @@ const Game = {
       for (const [pid, e] of this.emotes) { e.t -= dt; if (e.t <= 0) this.emotes.delete(pid); }
       this.renderer.draw(this.world, this.focus(), dt, { offscreen: true, emotes: this.emotes });
       HUD.update(this, dt);
-      Sound.intensity = this.me && this.me.outside ? 0.9 : 0.5;
+      // the longer your exposed trail, the more the music leans in
+      const me = this.me, trail = me ? (me.trailCells ? me.trailCells.length : (me.trailPts ? me.trailPts.length / 3 : 0)) : 0;
+      Sound.intensity = me && me.alive && me.outside ? 0.62 + Math.min(0.36, trail / 140) : 0.45;
       return;
     }
     // paused / results: keep drawing the frozen arena

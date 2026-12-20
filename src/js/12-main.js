@@ -49,6 +49,7 @@ const Game = {
     if (q !== this.renderer.quality) { this.renderer.quality = q; this.renderer.resize(); }
     this.renderer.reducedMotion = !!st.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
     const hud = document.getElementById('hud'); hud.classList.toggle('lefty', !!st.leftHanded);
+    this.applyArenaSettings();
   },
   setMenu(on) {
     if (!on) return;
@@ -58,24 +59,107 @@ const Game = {
     if (!this.world || !this.attractMode) this.attract();
     Sound.intensity = 0;
   },
+  // The menu backdrop is one of the live arenas, still running behind the buttons.
   attract() {
-    const rng = new RNG((Math.random() * 1e9) >>> 0);
-    const pool = MAPS.filter(m => m.hazard !== 'maze' && m.shape !== 'islands');
-    const def = { ...rng.pick(pool), seed: rng.int(1, 1e9), size: 120 };
-    const map = Maps.build(def);
-    const world = new World({ map, mode: 'classic', seed: rng.int(1, 1e9), botFactory: w => this.botSpec(w, { attract: true }, rng) });
-    for (let i = 0; i < 10; i++) world.addPlayer(this.botSpec(world, { attract: true }, rng));
-    for (let i = 0; i < 60 * 20; i++) { world.step(); world.events.length = 0; world.changes.length = 0; }
-    this.world = world; this.me = null; this.attractMode = true; this.state = 'menu'; this.net = null;
-    this.renderer.setWorld(world);
+    this.ensureArenas();
+    const a = this.arenas[this.lastArena || 0] || this.arenas[0];
+    this.world = a.world; this.me = null; this.attractMode = true; this.state = 'menu'; this.net = null;
+    this.renderer.setWorld(a.world); Sound.setMood(a.world.map.theme.dark);
   },
 
-  // ----- bots -----
+  // ----- live arenas: three local worlds full of bots that keep playing whatever you are doing -----
+  ensureArenas() {
+    if (this.arenas) return;
+    this.arenas = [this.newArena(0, 60 * 25)];
+    // the other two are built a moment later so the first screen comes up quickly
+    setTimeout(() => this.arenas.push(this.newArena(1, 60 * 25)), 1200);
+    setTimeout(() => this.arenas.push(this.newArena(2, 60 * 25)), 2600);
+  },
+  newArena(slot, warm, round = 1) {
+    const rng = new RNG((Math.random() * 1e9) >>> 0);
+    const base = rng.pick(MAPS);
+    const type = base.type || (rng.chance(0.3) ? rng.pick(TYPE_ORDER.filter(t => t !== 'standard')) : 'standard');
+    const def = { ...base, type, seed: rng.int(1, 1e9), size: C.MAP_SIZE };
+    const map = Maps.build(def);
+    const ctx = { mode: 'arena', arena: slot };
+    const world = new World({ map, mode: 'arena', seed: rng.int(1, 1e9), botCfg: botConfig(Progress.S.settings), botFactory: w => this.botSpec(w, ctx, rng) });
+    const a = { slot, world, rng, ctx, warm, acc: 0, overT: 0, round };
+    const st = Progress.S.settings; this.arenaKey = `${st.difficulty}|${st.botAggro}|${st.arenaBots}`;
+    this.fillArena(a);
+    return a;
+  },
+  arenaBotTarget(a) { return Math.round(clamp(Progress.S.settings.arenaBots || 14, 4, 30) * (a.world.map.type === 'mega' ? 1.5 : 1)); },
+  // keep an arena at the bot count from Settings (applies live)
+  fillArena(a) {
+    const w = a.world, want = this.arenaBotTarget(a);
+    const bots = w.players.filter(p => p && !p.gone && p.isBot);
+    for (let i = bots.length; i < want; i++) { const p = w.addPlayer(this.botSpec(w, a.ctx, a.rng)); if (p) p.deathFx = 'pop'; }
+    for (let i = bots.length - 1; i >= want; i--) w.removePlayer(bots[i]);
+  },
+  stepArenas(dt) {
+    if (!this.arenas) return;
+    let budget = 300; // warm-up ticks per frame, shared
+    for (const a of this.arenas) {
+      const w = a.world;
+      if (w === this.world && (this.state === 'play' || this.state === 'paused')) continue; // yours runs in simTick
+      if (a.warm > 0) { const k = Math.min(a.warm, budget); budget -= k; a.warm -= k; for (let i = 0; i < k; i++) this.arenaTick(a); continue; }
+      a.acc += dt;
+      let n = 0;
+      while (a.acc >= C.TICK && n++ < 6) { a.acc -= C.TICK; this.arenaTick(a); }
+      if (a.acc > C.TICK) a.acc = 0;
+      if (w.over) { a.overT += dt; if (a.overT > 4) this.restartArena(a); }
+    }
+  },
+  arenaTick(a) {
+    const w = a.world;
+    if (w.over) return;
+    w.step();
+    w.events.length = 0; w.changes.length = 0;
+    if (w.over) this.arenaWon(a);
+  },
+  arenaWon(a) {
+    const w = a.world, win = w.players[(w.result && w.result.winner || 1) - 1];
+    const who = win ? win.name : 'Someone', txt = `${who} owns all of Arena ${a.slot + 1}. It starts over on a new map.`;
+    if (this.state === 'play' && this.world !== w) HUD.feed(`<b>${HUD.esc(who)}</b> won Arena ${a.slot + 1}`);
+    else if (this.state === 'menu') UI.toast(txt, 'sun', 'crown');
+  },
+  restartArena(a) {
+    const i = this.arenas.indexOf(a); if (i < 0) return;
+    const b = this.newArena(a.slot, 60 * 10, a.round + 1);
+    this.arenas[i] = b;
+    if (this.state === 'menu' && this.world === a.world) { this.lastArena = a.slot; this.attract(); }
+  },
+  applyArenaSettings() {
+    const st = Progress.S.settings, key = `${st.difficulty}|${st.botAggro}|${st.arenaBots}`;
+    if (!this.arenas || key === this.arenaKey) return;
+    this.arenaKey = key;
+    const cfg = botConfig(st);
+    for (const a of this.arenas) { a.world.botCfg = cfg; for (const p of a.world.players) if (p && p.isBot) p.brain = null; this.fillArena(a); }
+  },
+  playArena() {
+    this.leaveNet();
+    this.ensureArenas();
+    const open = this.arenas.filter(a => !a.world.over);
+    if (!open.length) return UI.toast('The arenas are starting a new round. Try again in a moment.');
+    const ready = open.filter(a => a.warm <= 0);
+    const pool = ready.length ? ready : open;
+    const a = pool[(Math.random() * pool.length) | 0];
+    a.warm = 0;
+    const w = a.world, S = Progress.S, skin = SKIN[S.eq.skin] || SKIN['c-3'];
+    const me = w.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, team: -1 });
+    if (!me) return UI.toast('That arena is full. Try again.');
+    me.deathFx = S.eq.death; me.joinT = w.time;
+    this.me = me; this.world = w; this.ctx = { mode: 'arena', arena: a.slot, def: w.map.def }; this.attractMode = false; this.net = null; this.lastArena = a.slot;
+    this.begin();
+    const n = w.players.filter(p => p && !p.gone).length;
+    HUD.banner(`Arena ${a.slot + 1}: ${w.map.def.name}, ${n} players. Own 100% to win it.`, 3200, 300);
+  },
   tierWeights(ctx) {
     const S = Progress.S, L = S.level + S.asc * 25, d = S.settings.difficulty;
     if (ctx.attract) return [['rookie', 2], ['pro', 4], ['elite', 3]];
     if (d === 'chill') return [['rookie', 7], ['pro', 3]];
     if (d === 'spicy') return [['pro', 3], ['elite', 5], ['warlord', 2]];
+    if (d === 'brutal') return [['elite', 5], ['warlord', 5]];
     if (L < 4) return [['rookie', 7], ['pro', 3]];
     if (L < 12) return [['rookie', 4], ['pro', 5], ['elite', 1]];
     if (L < 25) return [['rookie', 2], ['pro', 5], ['elite', 3]];
@@ -111,14 +195,14 @@ const Game = {
     this.leaveNet();
     const S = Progress.S, mode = MODES[ctx.mode];
     const rng = new RNG((Math.random() * 1e9) >>> 0);
-    const def = { ...ctx.def, seed: ctx.def.seed ?? rng.int(1, 1e9), size: 150 * (mode.size || 1) };
+    const def = { ...ctx.def, seed: ctx.def.seed ?? rng.int(1, 1e9), size: C.MAP_SIZE * (mode.size || 1) };
     const map = Maps.build(def);
     let objective = null;
     if (ctx.conquest) {
       const node = CQ[ctx.conquest];
       if (['claim', 'survive', 'cuts'].includes(node.kind)) objective = { check: w => (w.tick % 30 === 0 && objectiveStars(node, this.liveSummary()) >= 3) ? 'objective' : null };
     }
-    const world = new World({ map, mode: ctx.mode, seed: rng.int(1, 1e9), objective, botFactory: w => this.botSpec(w, ctx, rng) });
+    const world = new World({ map, mode: ctx.mode, seed: rng.int(1, 1e9), objective, botCfg: botConfig(S.settings), botFactory: w => this.botSpec(w, ctx, rng) });
     const skin = SKIN[S.eq.skin] || SKIN['c-3'];
     const me = world.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, team: mode.teams ? 0 : -1 });
     me.deathFx = S.eq.death;
@@ -142,7 +226,7 @@ const Game = {
     if (ctx.conquest && CQ[ctx.conquest].boss) HUD.banner(`Boss fight: ${REGIONS[CQ[ctx.conquest].region].boss.name}`, 3000, 500);
     if (nemesis) HUD.banner(`Your nemesis ${nemesis.name} ${nemesis.title} is hunting you`, 3600, 700);
   },
-  playerCount(mode, map) { return map.type === 'mega' && mode.players > 2 ? Math.min(28, mode.players * 2) : mode.players; },
+  playerCount(mode, map) { return map.type === 'mega' && mode.players > 2 ? Math.min(32, Math.round(mode.players * 1.8)) : mode.players; },
   // Team bots: tiers dealt like a draft so both sides are even, and every crew gets a raider, a defender and a builder.
   fillTeams(world, ctx, rng, count) {
     const order = ['rookie', 'pro', 'elite', 'warlord'];
@@ -164,7 +248,7 @@ const Game = {
     this.state = 'play'; this.acc = 0; this.timeScale = 1; this.endT = 0; this.deathT = 0;
     this.touch.hidden = false; this.input.enabled = true; this.input.reset();
     this.startReal = performance.now(); this.nemesisDefeated = null; this.myDeath = null;
-    Sound.init(); Sound.intensity = 0.4;
+    Sound.init(); Sound.intensity = 0.4; Sound.setMood(this.world.map.theme.dark);
     const mt = this.world.map.type;
     HUD.say('Go!', this.ctx && this.ctx.conquest ? objectiveText(CQ[this.ctx.conquest]) : MODES[this.world.modeId].blurb, 1500);
     if (mt && mt !== 'standard') HUD.banner(`${MAP_TYPES[mt].name}: ${MAP_TYPES[mt].blurb}`, 3400, 600);
@@ -182,11 +266,12 @@ const Game = {
     let place;
     if (w.mode.teams) place = rk.findIndex(r => r.team === p.team) + 1;
     else if (w.modeId === 'royale') place = (res.order.indexOf(p.pid) + 1) || rk.length;
-    else if (w.modeId === 'classic' && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
+    else if ((w.modeId === 'classic' || w.mode.persistent) && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
     else place = rk.findIndex(r => r.pid === p.pid) + 1 || rk.length;
     let won = false;
     if (w.result) {
-      if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
+      if (w.mode.persistent) won = res.winner === p.pid;
+      else if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
       else if (w.modeId === 'royale') won = res.order[0] === p.pid && p.alive;
       else if (w.mode.teams) won = res.winnerTeam === p.team;
       else if (w.modeId === 'duel') won = res.reason === 'last' ? p.alive : place === 1 && finalPct > 0;
@@ -197,21 +282,24 @@ const Game = {
       mode: w.modeId, theme: w.map.def.theme, mapId: (this.ctx && this.ctx.mapId) || null,
       pct: Math.max(st.maxPct, finalPct), finalPct, gold: st.gold || 0, mapType: w.map.type, kills: st.kills, captures: st.captures, cells: st.cells, powerups: st.powerups, abilities: st.abilities,
       combo: st.bestCombo, life: Math.max(st.longestLife, p.alive ? w.time - st.lifeStart : 0), place, players: rk.length, won, reason: res.reason,
-      died: !p.alive, cause: this.myDeath ? this.myDeath.cause : null, killedBy: st.killedBy, duration: w.time, realDuration: (performance.now() - this.startReal) / 1000,
+      died: !p.alive, cause: this.myDeath ? this.myDeath.cause : null, killedBy: st.killedBy, duration: p.joinT != null ? w.time - p.joinT : w.time,
+      arena: w.mode.persistent ? (this.ctx && this.ctx.arena) + 1 : 0, arenaWinner: w.mode.persistent && res.winner && res.winner !== p.pid ? (w.players[res.winner - 1] || {}).name : null, realDuration: (performance.now() - this.startReal) / 1000,
       nemesisDefeated: this.nemesisDefeated, multiplayer: !!this.net, conquest: this.ctx && this.ctx.conquest, daily: this.ctx && this.ctx.daily, score: st.score, team: p.team,
     }, extra);
   },
   endSolo() {
     const w = this.world, p = this.me;
-    if (!w.result) w.finish('quit');
+    const live = w.mode.persistent;
+    if (!w.result && !live) w.finish('quit');
     const sum = this.summary(w, p);
+    if (live) w.removePlayer(p); // the arena carries on without you
     const rep = Progress.matchEnd(sum);
     this.state = 'results';
     this.touch.hidden = true; this.input.enabled = false;
     HUD.hide();
     const ctx = this.ctx;
     UI.flushToasts();
-    UI.results(sum, rep, () => this.startSolo(Object.assign({}, ctx, { def: Object.assign({}, ctx.def, { seed: ctx.conquest || ctx.daily ? ctx.def.seed : undefined }) })));
+    UI.results(sum, rep, live ? () => this.playArena() : () => this.startSolo(Object.assign({}, ctx, { def: Object.assign({}, ctx.def, { seed: ctx.conquest || ctx.daily ? ctx.def.seed : undefined }) })));
     Sound.intensity = 0;
   },
   pause() {
@@ -220,12 +308,21 @@ const Game = {
       UI.modal([h('h2', null, 'Menu'), h('p', null, 'The match keeps running while this is open.'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => UI.closeModal() }, 'Back to the match'), h('button', { class: 'btn btn--wide', onclick: () => UI.settings() }, 'Settings'), h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.closeModal(); this.leaveRoom(); UI.go('friends'); } }, this.net === 'host' ? 'Close the room' : 'Leave the match')]);
       return;
     }
-    this.state = 'paused';
-    UI.modal([h('h2', null, 'Paused'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.resume() }, icon('play'), 'Resume'),
-      h('button', { class: 'btn btn--wide', onclick: () => { UI.settings(); UI.onModalClose = () => this.pause(); } }, 'Settings'),
-      h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.closeModal(); this.state = 'play'; this.endSolo(); } }, 'End match')], false);
+    this.state = 'paused'; this.input.reset();
+    this.pauseMenu();
   },
-  resume() { if (this.state !== 'paused') return; UI.closeModal(); this.state = 'play'; this.last = performance.now(); },
+  // Settings opened from here comes back to this menu: re-calling pause() would bail (already paused)
+  // and leave the match frozen with nothing on screen.
+  pauseMenu() {
+    UI.modal([h('h2', null, 'Paused'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.resume() }, icon('play'), 'Resume'),
+      h('button', { class: 'btn btn--wide', onclick: () => { UI.settings(); UI.onModalClose = () => { if (this.state === 'paused') this.pauseMenu(); }; } }, 'Settings'),
+      h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.onModalClose = null; UI.closeModal(); this.state = 'play'; this.endSolo(); } }, this.world && this.world.modeId === 'arena' ? 'Leave the arena' : 'End match')], false);
+  },
+  resume() {
+    if (this.state !== 'paused') return;
+    UI.onModalClose = null; UI.closeModal();
+    this.state = 'play'; this.last = performance.now(); this.acc = 0; this.input.reset();
+  },
 
   // ----- online -----
   // With no connection (or no peer-to-peer support) a "room" becomes a match where bots take every other seat.
@@ -258,14 +355,15 @@ const Game = {
     this.leaveNet();
     this.host = new Host(this, null);
   },
-  async partyJoin() {
-    if (!window.RTCPeerConnection) return null;
-    this.leaveNet();
-    this.client = new NetClient(this, null);
-    return this.client.localOffer();
+  // joiner: scanned the captain's code; returns the reply code to show the captain
+  async partyJoin(text) {
+    if (!window.RTCPeerConnection) throw new Error('rtc');
+    if (!Sig.unpack(text) || Sig.unpack(text).type !== 'offer') throw new Error('badcode');
+    if (!this.client || this.client.code) { this.leaveNet(); this.client = new NetClient(this, null); }
+    return this.client.localJoin(text);
   },
-  partyReply(text) { return this.client ? this.client.localAnswer(text) : Promise.reject(new Error('gone')); },
-  partyAdd(text) { return this.host && this.host.local ? this.host.acceptLocal(text) : Promise.reject(new Error('gone')); },
+  partyCode(fresh) { return this.host && this.host.local ? this.host.localOffer(fresh) : Promise.reject(new Error('gone')); },
+  partyAdd(text) { return this.host && this.host.local ? this.host.acceptLocalAnswer(text) : Promise.reject(new Error('gone')); },
   leaveNet() {
     if (this.host) { this.host.close(); this.host = null; }
     if (this.client) { this.client.close(); this.client = null; }
@@ -284,9 +382,9 @@ const Game = {
     if (!def) def = { id: 'random', name: 'Random', shape: rng.pick(SHAPE_ORDER), theme: rng.pick(THEME_ORDER), hazard: rng.pick(HAZARD_ORDER), type: rng.chance(0.4) ? rng.pick(TYPE_ORDER) : 'standard' };
     const mode = MODES[s.mode];
     const humans = 1 + [...H.clients.values()].filter(c => c.profile).length;
-    const size = 150 * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 10), 0.75, 1.25);
+    const size = C.MAP_SIZE * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 14), 0.75, 1.25);
     const map = Maps.build({ ...def, seed: rng.int(1, 1e9), size });
-    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botFactory: w => this.botSpec(w, { mp: true }, rng) });
+    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botCfg: botConfig(Progress.S.settings), botFactory: w => this.botSpec(w, { mp: true }, rng) });
     const skin = SKIN[S.eq.skin] || SKIN['c-3'];
     const me = world.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, netId: 'host' });
     me.deathFx = S.eq.death;
@@ -314,7 +412,7 @@ const Game = {
   showEmote(pid, id) { this.emotes.set(pid, { text: EMOTES[id], t: 2.4 }); },
   onNet(type, d) {
     switch (type) {
-      case 'host-open': UI.closeModal(); UI.tab = 'friends'; UI.lobby(); break;
+      case 'host-open': UI.closeModal(); UI.tab = 'friends'; UI.lobby(); if (d.local && this.host) this.host.localOffer().catch(() => {}); break; // first code ready before Add a phone
       case 'roster': if (this.state !== 'play' && this.host) UI.lobby(); if (d.left && this.state === 'play') HUD.feed(`<b>${HUD.esc(d.left)}</b> left`); break;
       case 'joined': UI.closeModal(); UI.toast('Joined the room', 'sun', 'check'); break;
       case 'lobby': this.lastLobby = d; if (this.state !== 'play' && this.state !== 'results') UI.lobby(d); break;
@@ -418,15 +516,15 @@ const Game = {
 
   frame(now) {
     requestAnimationFrame(t => this.frame(t));
-    let dt = Math.min(0.1, (now - this.last) / 1000);
+    let dt = clamp((now - this.last) / 1000, 0, 0.1); // a frame stamped just before a resume would be negative
     this.last = now;
     this.frameAvg = lerp(this.frameAvg, dt * 1000, 0.05);
     this.autoTune(dt);
+    this.stepArenas(dt);
     const w = this.world;
     if (!w) return;
     if (this.state === 'menu') {
-      this.acc += dt;
-      while (this.acc >= C.TICK) { this.acc -= C.TICK; w.step(); w.events.length = 0; w.changes.length = 0; }
+      if (!this.arenas || !this.arenas.some(a => a.world === w)) { this.acc += dt; while (this.acc >= C.TICK) { this.acc -= C.TICK; w.step(); w.events.length = 0; w.changes.length = 0; } }
       this.renderer.draw(w, null, dt, { attract: true });
       return;
     }
@@ -450,7 +548,9 @@ const Game = {
       for (const [pid, e] of this.emotes) { e.t -= dt; if (e.t <= 0) this.emotes.delete(pid); }
       this.renderer.draw(this.world, this.focus(), dt, { offscreen: true, emotes: this.emotes });
       HUD.update(this, dt);
-      Sound.intensity = this.me && this.me.outside ? 0.9 : 0.5;
+      // the longer your exposed trail, the more the music leans in
+      const me = this.me, trail = me ? (me.trailCells ? me.trailCells.length : (me.trailPts ? me.trailPts.length / 3 : 0)) : 0;
+      Sound.intensity = me && me.alive && me.outside ? 0.62 + Math.min(0.36, trail / 140) : 0.45;
       return;
     }
     // paused / results: keep drawing the frozen arena
