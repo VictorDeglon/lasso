@@ -98,10 +98,10 @@ const Contour = {
     }
     return loops;
   },
-  // Smooth outline of one faction's land: sample ownership twice per cell, blur it (about 0.7 cells) and
-  // trace the 0.5 level. Stair-stepped diagonals become clean curves and corners round off, while straight
-  // borders stay where they are. Where two factions touch, their blurred fields add up to 1, so both
-  // outlines land on exactly the same line: no gaps or overlaps between neighbours.
+  // Outline of one faction's land: sample ownership twice per cell, blur it lightly (about half a cell) and
+  // trace the 0.5 level; smooth() then turns that into straight runs and round corners. The blur stays light
+  // so a strip one cell wide still shows as one piece (a heavier blur dips it under 0.5 and it vanishes or
+  // breaks up). Where two factions touch, their fields add up to 1, so both outlines land on the same line.
   blob(own, w, f, x0, y0, x1, y1) {
     const P = 3, K = 2, bx = x0 - P, by = y0 - P;
     const W = (x1 - x0 + 1 + 2 * P) * K, H = (y1 - y0 + 1 + 2 * P) * K, n = W * H;
@@ -113,7 +113,7 @@ const Contour = {
       for (let cx = x0; cx <= x1; cx++) if (own[row + cx] === f) { const i = sy * W + (cx - bx) * K; a[i] = a[i + 1] = a[i + W] = a[i + W + 1] = 1; }
     }
     // two passes of a 1-4-6-4-1 binomial along each axis (the padding keeps the taps inside the box)
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 1; pass++) {
       for (let y = 0; y < H; y++) {
         const r = y * W;
         b[r] = b[r + 1] = b[r + W - 2] = b[r + W - 1] = 0;
@@ -129,48 +129,54 @@ const Contour = {
     for (const l of loops) for (let i = 0; i < l.length; i += 2) { l[i] += bx; l[i + 1] += by; }
     return loops;
   },
+  // Smooth a closed outline by distance along it: resample every `step` cells, then a Gaussian of `sig` cells
+  // on x and y. Bumps a few cells long (the stair steps cells leave on slopes) flatten into straight runs and
+  // corners turn into round curves, while anything wider than a few sigma keeps its shape. It only looks at
+  // the outline near each point, so two neighbours tracing the same border get the same smooth line, except
+  // within a few cells of where their border ends. A second pass on the change undoes most of the shrink.
+  smooth(l, sig = 1.6, step = 0.25) {
+    const n0 = l.length / 2;
+    if (n0 < 4) return l;
+    // perimeter, and resample at an even spacing
+    let L = 0;
+    for (let i = 0; i < n0; i++) { const j = (i + 1) % n0; L += Math.hypot(l[j * 2] - l[i * 2], l[j * 2 + 1] - l[i * 2 + 1]); }
+    const m = Math.max(8, Math.round(L / step)), ds = L / m;
+    const X = new Float32Array(m), Y = new Float32Array(m);
+    let seg = 0, segLen = Math.hypot(l[2] - l[0], l[3] - l[1]), acc = 0;
+    for (let k = 0; k < m; k++) {
+      const d = k * ds;
+      while (acc + segLen < d && seg < n0 - 1) { acc += segLen; seg++; const j = (seg + 1) % n0; segLen = Math.hypot(l[j * 2] - l[seg * 2], l[j * 2 + 1] - l[seg * 2 + 1]); }
+      const j = (seg + 1) % n0, t = segLen > 1e-9 ? (d - acc) / segLen : 0;
+      X[k] = l[seg * 2] + (l[j * 2] - l[seg * 2]) * t; Y[k] = l[seg * 2 + 1] + (l[j * 2 + 1] - l[seg * 2 + 1]) * t;
+    }
+    // small loops get a smaller sigma so they do not shrink to a dot
+    const s = Math.min(sig, L / 14) / ds;
+    if (s < 0.6) return l;
+    const r = Math.min(Math.ceil(s * 3), (m >> 1) - 1), ker = new Float32Array(r * 2 + 1);
+    let ks = 0; for (let i = -r; i <= r; i++) ks += ker[i + r] = Math.exp(-(i * i) / (2 * s * s));
+    for (let i = 0; i < ker.length; i++) ker[i] /= ks;
+    const conv = (A, B) => { for (let k = 0; k < m; k++) { let v = 0; for (let i = -r; i <= r; i++) v += A[(k + i + m) % m] * ker[i + r]; B[k] = v; } };
+    const SX = new Float32Array(m), SY = new Float32Array(m), DX = new Float32Array(m), DY = new Float32Array(m);
+    conv(X, SX); conv(Y, SY);
+    // put back the part of the change that is broad (the shrink), keep the removal of the bumps
+    for (let k = 0; k < m; k++) { DX[k] = X[k] - SX[k]; DY[k] = Y[k] - SY[k]; }
+    conv(DX, X); conv(DY, Y);
+    const out = new Array(m * 2);
+    for (let k = 0; k < m; k++) { out[k * 2] = SX[k] + X[k]; out[k * 2 + 1] = SY[k] + Y[k]; }
+    return out;
+  },
   area(l) { let a = 0; for (let i = 0, n = l.length; i < n; i += 2) { const j = (i + 2) % n; a += l[i] * l[j + 1] - l[j] * l[i + 1]; } return a / 2; },
   raw(loops) {
     const path = new Path2D();
     for (const l of loops) { path.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]); path.closePath(); }
     return path;
   },
-  chaikin(p, iters) {
-    for (let it = 0; it < iters; it++) {
-      const n = p.length / 2, q = new Array(p.length * 2);
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n, ax = p[i * 2], ay = p[i * 2 + 1], bx = p[j * 2], by = p[j * 2 + 1];
-        q[i * 4] = ax * 0.75 + bx * 0.25; q[i * 4 + 1] = ay * 0.75 + by * 0.25;
-        q[i * 4 + 2] = ax * 0.25 + bx * 0.75; q[i * 4 + 3] = ay * 0.25 + by * 0.75;
-      }
-      p = q;
-    }
-    return p;
-  },
-  // Round a traced loop: merge straight runs, keep corner cuts within `rad` cells of each corner so long
-  // walls stay straight, then smooth. The curve stays within about half a cell of the real cell edge.
-  round(p, rad) {
-    const n = p.length / 2, keep = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i + n - 1) % n, b = (i + 1) % n;
-      const cr = (p[i * 2] - p[a * 2]) * (p[b * 2 + 1] - p[i * 2 + 1]) - (p[i * 2 + 1] - p[a * 2 + 1]) * (p[b * 2] - p[i * 2]);
-      if (Math.abs(cr) > 1e-9) keep.push(p[i * 2], p[i * 2 + 1]);
-    }
-    if (keep.length < 6) return p;
-    const m = keep.length / 2, out = [];
-    for (let i = 0; i < m; i++) {
-      const j = (i + 1) % m, ax = keep[i * 2], ay = keep[i * 2 + 1], bx = keep[j * 2], by = keep[j * 2 + 1];
-      const L = Math.hypot(bx - ax, by - ay);
-      out.push(ax, ay);
-      if (L > 2 * rad) { const k = rad / L; out.push(ax + (bx - ax) * k, ay + (by - ay) * k, bx - (bx - ax) * k, by - (by - ay) * k); }
-      else if (L > rad) out.push((ax + bx) / 2, (ay + by) / 2);
-    }
-    return out;
-  },
-  path(loops, iters = 3, rad = 1.9) {
+  // Cell-traced shapes (floor patches, blocky walls): the same smoothing as territory, so slopes run straight
+  // and corners turn round instead of stepping. `sig` is how far the rounding reaches, in cells.
+  path(loops, sig = 1.4) {
     const path = new Path2D();
     for (let l of loops) {
-      l = this.chaikin(rad > 0 ? this.round(l, rad) : l, iters);
+      l = this.smooth(l, sig);
       path.moveTo(l[0], l[1]);
       for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
       path.closePath();
@@ -287,18 +293,21 @@ class Renderer {
       // are holes in it (pillars, maze walls, a donut's middle) and are drawn as raised walls.
       const loops = Contour.iso(m.field, m.fw, m.fh, Maps.FK, 0);
       let big = 0; for (const l of loops) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big)) big = a; }
-      const outer = loops.filter(l => Contour.area(l) * big > 0), inner = loops.filter(l => Contour.area(l) * big <= 0 && Math.abs(Contour.area(l)) > 0.3);
+      // The field still carries a faint cell staircase, so the rim gets the same smoothing as territory
+      // (walls a lighter one: heads slide along the field itself, and the drawing should stay close to it).
+      const outer = loops.filter(l => Contour.area(l) * big > 0).map(l => Contour.smooth(l, 1.6));
+      const inner = loops.filter(l => Contour.area(l) * big <= 0 && Math.abs(Contour.area(l)) > 0.3).map(l => Contour.smooth(l, 0.9));
       F.land = Contour.raw(outer);
       F.softWalls = inner.length ? Contour.raw(inner) : null;
       // territory may round over the edge a touch, never further
       const lip = Contour.iso(m.field, m.fw, m.fh, Maps.FK, -0.32);
       let big2 = 0; for (const l of lip) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big2)) big2 = a; }
-      F.clip = Contour.raw(lip.filter(l => Contour.area(l) * big2 > 0));
-    } else F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 3, 2.2);
+      F.clip = Contour.raw(lip.filter(l => Contour.area(l) * big2 > 0).map(l => Contour.smooth(l, 1.6)));
+    } else F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 2);
     const ice = Contour.trace(w, h, i => m.floor[i] === FLOOR_ICE, 0, 0, w - 1, h - 1);
-    F.ice = ice.length ? Contour.path(ice, 2) : null;
+    F.ice = ice.length ? Contour.path(ice) : null;
     const mud = Contour.trace(w, h, i => m.floor[i] === FLOOR_MUD, 0, 0, w - 1, h - 1);
-    F.mud = mud.length ? Contour.path(mud, 2) : null;
+    F.mud = mud.length ? Contour.path(mud) : null;
     F.dots = [];
     if (F.mud) { const r = new RNG(m.def.seed); for (let k = 0; k < w * h / 40; k++) { const x = r.next() * w, y = r.next() * h, rad = r.range(0.25, 0.6); if (m.floor[(y | 0) * w + (x | 0)] === FLOOR_MUD) F.dots.push(x, y, rad); } }
     // floor details: small theme marks (tufts, cracks, sprinkles...) in chunks, so only what is on screen is drawn
@@ -320,7 +329,7 @@ class Renderer {
     if (m.field) F.walls = F.softWalls;
     else {
       const wallLoops = Contour.trace(w, h, i => m.solid[i] === SOLID_WALL && !vd[i], 0, 0, w - 1, h - 1);
-      F.walls = wallLoops.length ? Contour.path(wallLoops, 2) : null;
+      F.walls = wallLoops.length ? Contour.path(wallLoops, 1.1) : null;
     }
     F.c = {
       side: shade(th.floorB, th.dark ? -0.35 : -0.28), side2: shade(th.floorB, th.dark ? -0.2 : -0.14),
@@ -433,7 +442,7 @@ class Renderer {
     const own = world.owner;
     const loops = Contour.blob(own, world.w, f, fa.minX, fa.minY, fa.maxX, fa.maxY), path = new Path2D();
     for (let l of loops) {
-      l = Contour.chaikin(l, 2); // the iso line has a point every half cell; this takes the last edge off it
+      l = Contour.smooth(l, 1.6); // stair steps become straight runs, corners round curves
       path.moveTo(l[0], l[1]);
       for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
       path.closePath();
@@ -448,7 +457,10 @@ class Renderer {
         case 'capture': {
           const p = world.players[e.pid - 1]; if (!p) break;
           const pct = e.n / world.claimable * 100;
-          if (e.pid === meId) {
+          if (e.pid === meId && e.small) { // nipping a few cells off an edge: a quiet sparkle, no fanfare
+            this.fx.burst(p.x, p.y, shade(p.color, 0.3), 5, 3, 'square', 0.14, 0.4);
+            if (audio) audio.nibble();
+          } else if (e.pid === meId) {
             this.fx.popup(e.x, e.y, '+' + pct.toFixed(pct < 1 ? 2 : 1) + '%', '#fff', pct > 2);
             if (e.combo > 1) this.fx.popup(e.x, e.y + 1.4, 'x' + e.combo + ' combo', '#ffc83d', true);
             this.cam.shake = Math.min(1, this.cam.shake + clamp(pct / 6, 0.08, 0.5));
@@ -457,6 +469,10 @@ class Renderer {
           } else if (me && dist2(e.x, e.y, me.x, me.y) < 900) {
             this.fx.burst(p.x, p.y, shade(p.color, 0.3), 8, 5, 'square', 0.18, 0.5);
           }
+          break;
+        }
+        case 'island': {
+          if (me && me.alive && e.fid === me.fid) this.fx.popup(me.x, me.y - 1.6, 'Cut off: -' + (e.n / world.claimable * 100).toFixed(1) + '%', '#ff8a9a', true);
           break;
         }
         case 'gold': {

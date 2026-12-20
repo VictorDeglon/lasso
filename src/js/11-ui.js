@@ -157,6 +157,162 @@ function deathPreview(id, px = 64) {
 }
 function rarityDot(r) { return h('i', { class: 'rar', style: { background: RARITY[r].color } }); }
 
+// ---------- skin showcase stage ----------
+// One skin on a little patch of its own land, looping a figure-eight with its trail. It draws in game
+// units (1 = one cell) so the real trail styles and trail particles from the renderer are reused as-is.
+const STAGE_MOTES = { common: 0, rare: 6, epic: 10, legendary: 14, mythic: 20 };
+class SkinStage {
+  constructor(canvas) {
+    this.c = canvas; this.g = canvas.getContext('2d');
+    this.fx = new Particles(); this.t = 0; this.quality = 'high';
+    this.skin = null; this.trail = 'none'; this.pop = 1; this.raf = 0; this.last = 0; this.w = 0; this.h = 0;
+    const st = Progress.S.settings || {};
+    this.still = !!st.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.motes = Array.from({ length: 20 }, (_, i) => ({ x: Math.random(), y: Math.random(), s: 0.04 + Math.random() * 0.08, v: 0.15 + Math.random() * 0.35, ph: i * 1.7 }));
+    this.loop = this.loop.bind(this);
+  }
+  set(s, trail) {
+    const changed = !this.skin || this.skin.id !== s.id;
+    this.skin = s; this.trail = trail || 'none';
+    if (changed && this.w) {
+      this.pop = 0; this.fx.list.length = 0;
+      const [x, y] = this.pos(this.th());
+      this.fx.burst(x, y, RARITY[s.rarity].color, 10 + RARITY_ORDER.indexOf(s.rarity) * 5, 4.5, 'star', 0.13, 0.7);
+    }
+  }
+  start() { if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); } }
+  stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+  loop(now) {
+    this.raf = 0;
+    if (!this.c.isConnected) return; // the page changed: stop for good
+    this.frame(Math.min(0.05, Math.max(0, (now - this.last) / 1000)));
+    this.last = now;
+    this.raf = requestAnimationFrame(this.loop);
+  }
+  th() { return this.still ? 2.2 : this.t * 0.95; }
+  pos(th) { return [this.A * Math.sin(th), this.B * Math.sin(2 * th) * 0.5 - 0.5]; } // loops out over the floor, above home
+  frame(dt) {
+    const c = this.c, g = this.g, s = this.skin; if (!s) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = c.clientWidth, ch = c.clientHeight;
+    if (!cw || !ch) return;
+    if (cw !== this.w || ch !== this.h || c.width !== Math.round(cw * dpr)) { this.w = cw; this.h = ch; c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
+    this.t += this.still ? 0 : dt; this.pop = Math.min(1, this.pop + dt / 0.38);
+    const k = ch / 4.7, W = cw / k, H = ch / k, t = this.t, rar = RARITY[s.rarity], ri = RARITY_ORDER.indexOf(s.rarity);
+    this.A = Math.max(1.2, Math.min(2.7, W / 2 - 1.95)); this.B = 1.3; // keep clear of the arrow buttons
+    g.setTransform(dpr * k, 0, 0, dpr * k, dpr * cw / 2, dpr * ch / 2);
+    // floor: soft checker with a glow in the rarity colour
+    g.fillStyle = '#eef1ff'; g.fillRect(-W / 2, -H / 2, W, H);
+    g.fillStyle = '#e3e8ff';
+    for (let y = Math.floor(-H / 2); y < H / 2; y++) for (let x = Math.floor(-W / 2); x < W / 2; x++) if ((x + y) & 1) g.fillRect(x, y, 1, 1);
+    const glow = g.createRadialGradient(0, 0, 0.5, 0, 0, W * 0.6); glow.addColorStop(0, rgba(rar.color, 0.08 + ri * 0.05)); glow.addColorStop(1, rgba(rar.color, 0));
+    g.fillStyle = glow; g.fillRect(-W / 2, -H / 2, W, H);
+    // background motes drift up, more of them for rarer skins
+    const nm = STAGE_MOTES[s.rarity] || 0;
+    for (let i = 0; i < nm; i++) {
+      const m = this.motes[i], y = ((m.y - t * m.v * 0.12) % 1 + 1) % 1, x = m.x + Math.sin(t * 0.8 + m.ph) * 0.02;
+      g.globalAlpha = 0.25 + 0.35 * Math.sin(t * 2 + m.ph) ** 2;
+      g.fillStyle = i % 3 ? rar.color : '#ffffff';
+      if (ri >= 3 && i % 4 === 0) SkinArt.star(g, (x - 0.5) * W, (y - 0.5) * H, m.s * 2.2, m.s * 0.9, 4);
+      else { g.beginPath(); g.arc((x - 0.5) * W, (y - 0.5) * H, m.s, 0, TAU); g.fill(); }
+    }
+    g.globalAlpha = 1;
+    // home: a patch of land in the skin's own territory style along the bottom
+    const col = skinColor(s);
+    const land = new Path2D(); land.ellipse(0, 1.5, this.A + 1.6, 1.05, 0, 0, TAU);
+    g.save(); g.translate(0, 0.42); g.fillStyle = shade(col, -0.42); g.fill(land); g.restore();
+    g.fillStyle = col; g.fill(land);
+    const pat = g.createPattern(SkinArt.tile(s), 'repeat'), turf = s.sig && SkinArt.TURF[s.sig.turf];
+    if (pat && pat.setTransform) {
+      const dx = turf ? (t * turf.drift[0]) % 4 : 0, dy = turf ? (t * turf.drift[1]) % 4 : 0;
+      pat.setTransform(new DOMMatrix([4 / 48, 0, 0, 4 / 48, dx, dy]));
+      g.fillStyle = pat; if (turf && turf.pulse) g.globalAlpha = 0.55 + 0.45 * Math.sin(t * 2.4);
+      g.fill(land); g.globalAlpha = 1;
+    }
+    g.lineWidth = 2 / k; g.strokeStyle = s.sig ? shade(s.b, -0.2) : shade(col, -0.55); g.stroke(land);
+    // the trail: the last stretch of the loop, in the real trail style
+    const th = this.th(), [hx, hy] = this.pos(th), [nx, ny] = this.pos(th + 0.01), ang = Math.atan2(ny - hy, nx - hx);
+    const L = (TRAIL[this.trail] || {}).line;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i <= 44; i++) { const [x, y] = this.pos(th - 2.3 + i * 2.3 / 44); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.lineWidth = C.TRAIL_W; g.strokeStyle = rgba(shade(col, -0.5), 0.55);
+    g.save(); g.translate(0, 0.16); g.stroke(); g.restore();
+    if (L) Renderer.prototype.sigLine.call(this, g, null, L, 0.92);
+    else { g.strokeStyle = this.trail === 'rainbow' ? hslHex(t * 140, 90, 62) : shade(col, 0.28); g.globalAlpha = 0.92; g.stroke(); }
+    g.globalAlpha = 1;
+    // aura behind the head: brighter and busier with rarity
+    const r = 0.86, pop = this.pop < 1 ? 1 + Math.sin(this.pop * Math.PI) * 0.35 - (1 - this.pop) * 0.4 : 1;
+    if (ri >= 1) {
+      const ag = g.createRadialGradient(hx, hy, r * 0.6, hx, hy, r * (2 + ri * 0.25)); ag.addColorStop(0, rgba(rar.color, 0.45 + 0.1 * Math.sin(t * 3))); ag.addColorStop(1, rgba(rar.color, 0));
+      g.fillStyle = ag; g.beginPath(); g.arc(hx, hy, r * (2 + ri * 0.25), 0, TAU); g.fill();
+    }
+    if (ri >= 3) {
+      const n = 12, R = r * 2.7;
+      for (let i = 0; i < n; i++) {
+        const a = t * 0.5 + i / n * TAU, w = 0.11;
+        g.fillStyle = ri === 4 ? rgba(hslHex(t * 60 + i * 30, 90, 70), 0.3) : rgba('#ffe08a', 0.3);
+        g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + Math.cos(a - w) * R, hy + Math.sin(a - w) * R); g.lineTo(hx + Math.cos(a + w) * R, hy + Math.sin(a + w) * R); g.fill();
+      }
+    }
+    if (ri === 2 || ri === 4) {
+      for (let i = 0; i < 5; i++) {
+        const a = t * 1.6 + i / 5 * TAU, R = r * 1.55;
+        g.fillStyle = ri === 4 ? hslHex(t * 90 + i * 72, 90, 72) : '#e2c4ff';
+        g.beginPath(); g.arc(hx + Math.cos(a) * R, hy + Math.sin(a) * R * 0.75, 0.09 + 0.03 * Math.sin(t * 5 + i), 0, TAU); g.fill();
+      }
+    }
+    if (ri === 4) { g.strokeStyle = rgba(hslHex(t * 120, 90, 75), 0.7); g.lineWidth = 0.06; g.beginPath(); g.arc(hx, hy, r * (1.25 + 0.15 * Math.sin(t * 4)), 0, TAU); g.stroke(); }
+    // trail particles come from the game's own emitter; a few rarity sparkles on top
+    if (!this.still) {
+      const tp = this.tp || (this.tp = { _tfx: 0 });
+      tp.trailFx = this.trail; tp.angle = ang; tp.color = col;
+      if (this.trail && this.trail !== 'none') Renderer.prototype.trailParticles.call(this, tp, hx, hy, dt);
+      this.spark = (this.spark || 0) + dt;
+      while (this.spark > 0.05) {
+        this.spark -= 0.05;
+        if (ri >= 2 && Math.random() < 0.12 * ri) { const a = Math.random() * TAU; this.fx.add({ x: hx + Math.cos(a) * r * 1.3, y: hy + Math.sin(a) * r * 1.3, type: 'star', color: ri === 4 ? hslHex(Math.random() * 360, 90, 75) : '#ffffff', size: 0.09, life: 0.6, max: 0.6, vy: -0.6 }); }
+      }
+      this.fx.step(dt);
+    }
+    this.fx.draw(g, k);
+    // the head itself, with a pop when the selection changes
+    const bob = this.still ? 0 : Math.sin(t * 6) * 0.03;
+    SkinArt.drawHead(g, s, hx, hy + bob, r * pop, ang, t, 1 / k, 256);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+}
+
+// How a skin is unlocked, for the showcase: a headline, the details, progress toward it, and what can be done now.
+const ACH_PROGRESS = {
+  'combo-8': st => [st.bestCombo, 8, ''], domination: st => [st.dominations, 1, ''], 'cut-100': st => [st.kills, 100, ''],
+  'pct-50': st => [Math.floor(st.bestPct * 100), 50, '%'], 'life-300': st => [Math.floor(st.longestLife), 300, 's'],
+  'nem-3': st => [st.nemesisKills, 3, ''], 'games-200': st => [st.games, 200, ''], 'stars-30': st => [st.conquestStars, 30, ''],
+  'duel-5': st => [st.duelWins, 5, ''], 'mp-25': st => [st.mp, 25, ''],
+};
+function skinUnlock(s, shop) {
+  const S = Progress.S, own = S.owned.skins.includes(s.id);
+  if (s.sig) {
+    const a = ACHIEVEMENTS.find(q => q.sig === s.sig), p = a && ACH_PROGRESS[a.id] ? ACH_PROGRESS[a.id](S.stats) : null;
+    return { own, kind: 'ach', icon: 'trophy', head: `Achievement: ${a ? a.name : s.name}`, how: a ? a.desc : s.earned, prog: p,
+      note: `Signature set: comes with the ${TRAIL[s.sig.trail].name} trail and its own land style. Bots never wear it.` };
+  }
+  const reg = REGIONS.find(r => r.boss.reward === s.id);
+  if (reg) {
+    let done = 0; for (let i = 0; i < NODES_PER_REGION; i++) if ((S.conquest.stars[reg.id + '-' + i] || 0) > 0) done++;
+    return { own, kind: 'boss', icon: 'flag', head: `Beat ${reg.boss.name}`, how: `The boss of ${reg.name} in Conquest. Stages cleared:`, prog: [done, NODES_PER_REGION, ''] };
+  }
+  if (s.id === 's-season-a' || s.id === 's-season-b') {
+    const goal = s.id === 's-season-a' ? 20 : 40, tier = Math.floor(S.season.xp / SEASON_XP);
+    return { own, kind: 'season', icon: 'star', head: `Season track, tier ${goal}`, how: tier >= goal ? 'Reached. Claim it on the season track in Quests.' : 'Play to earn season XP, then claim it in Quests. Tier:', prog: [Math.min(tier, goal), goal, ''] };
+  }
+  if (s.id === 's-ascend') return { own, kind: 'ascend', icon: 'crown', head: 'Ascend once', how: `Reach level ${MAX_LEVEL}, then Ascend from your profile. Level:`, prog: [S.asc > 0 ? MAX_LEVEL : S.level, MAX_LEVEL, ''] };
+  const cost = RARITY[s.rarity].craft, deal = shop.find(i => i.kind === 'skin' && i.item.id === s.id && !i.owned);
+  return { own, kind: 'loot', icon: deal ? 'bag' : 'capsule', cost, deal,
+    head: deal ? 'In today\'s shop' : 'Capsules and the daily shop',
+    how: deal ? 'Buy it today, or craft it with shards.' : 'Drops from capsules and the daily shop. Or craft it with shards:',
+    prog: deal ? null : [Math.min(S.shards, cost), cost, ''] };
+}
+
 const UI = {
   sel: { mode: 'arena', mapIdx: 0, kind: 'map', lab: { shape: 'circle', theme: 'glacier', hazard: 'ice' } },
   tab: 'play',
@@ -385,12 +541,7 @@ const UI = {
     const seg = h('div', { class: 'seg' }, [['skins', 'Skins'], ['trails', 'Trails'], ['deaths', 'Pops'], ['titles', 'Titles'], ['loadout', 'Loadout']].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(T === k), onclick: () => { this.lockerTab = k; this.locker(); } }, l)));
     let body;
     if (T === 'skins') {
-      const list = SKINS.filter(s => !s.sig).sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
-      const tile = s => this.itemTile('skin', s, SkinArt.preview(s, 60), S.owned.skins.includes(s.id), S.eq.skin === s.id);
-      body = h('div', { class: 'col', style: { gap: '10px', padding: 0 } },
-        h('h3', { class: 'h3' }, 'Signature sets'), h('p', { class: 'lead' }, 'Earned through achievements only. Each comes with its own trail and territory style, and bots never wear them.'),
-        h('div', { class: 'grid' }, SKINS.filter(s => s.sig).map(tile)),
-        h('h3', { class: 'h3' }, 'Skins'), h('div', { class: 'grid' }, list.map(tile)));
+      body = this.skinShowcase();
     } else if (T === 'trails') {
       const col = skinColor(SKIN[S.eq.skin] || SKIN['c-3']);
       const tile = t => this.itemTile('trail', t, trailPreview(t.id, col, 60), S.owned.trails.includes(t.id), S.eq.trail === t.id);
@@ -406,7 +557,102 @@ const UI = {
           own ? icon(on ? 'check' : 'trophy') : icon('lock'), h('div', { class: 'grow' }, h('div', { class: 't1' }, t.name), h('div', { class: 't2' }, own ? (on ? 'Showing on your profile' : 'Tap to wear') : t.how)));
       }));
     } else body = this.loadout();
-    this.page('Locker', [seg, h('div', { class: 'card' }, SkinArt.preview(SKIN[S.eq.skin] || SKIN['c-3'], 54), h('div', { class: 'grow' }, h('div', { class: 't1' }, (SKIN[S.eq.skin] || SKIN['c-3']).name), h('div', { class: 't2' }, `${TRAIL[S.eq.trail].name} trail, ${DEATH[S.eq.death].name} pop`)), h('span', { class: 'pill' }, icon('shard'), fmtNum(S.shards))), body]);
+    this.page('Locker', [seg, T === 'skins' ? null : h('div', { class: 'card' }, SkinArt.preview(SKIN[S.eq.skin] || SKIN['c-3'], 54), h('div', { class: 'grow' }, h('div', { class: 't1' }, (SKIN[S.eq.skin] || SKIN['c-3']).name), h('div', { class: 't2' }, `${TRAIL[S.eq.trail].name} trail, ${DEATH[S.eq.death].name} pop`)), h('span', { class: 'pill' }, icon('shard'), fmtNum(S.shards))), body]);
+  },
+  // Locker > Skins: a swipeable strip of every skin. The one in the middle plays on the stage above,
+  // with how to unlock it, progress toward that, and a button to equip, buy or craft it.
+  skinShowcase() {
+    const S = Progress.S, owns = s => S.owned.skins.includes(s.id);
+    const groups = [['common', 'Common'], ['rare', 'Rare'], ['epic', 'Epic'], ['legendary', 'Legendary'], ['mythic', 'Mythic'], ['earned', 'Earned'], ['sig', 'Signature']];
+    const groupOf = s => s.sig ? 'sig' : s.earned ? 'earned' : s.rarity;
+    const list = groups.flatMap(([gk]) => SKINS.filter(s => groupOf(s) === gk));
+    const shop = Progress.shopToday();
+    const cv = h('canvas', { 'aria-hidden': 'true' }), stage = this.scStage = new SkinStage(cv);
+    const rarTag = h('div', { class: 'sc-rar' }), lockTag = h('div', { class: 'sc-lock' }, icon('lock'), 'Locked');
+    let cur = -1, rafId = 0, ready = false;
+    const go = (i, smooth = true) => {
+      i = clamp(i, 0, list.length - 1);
+      const c = cards[i];
+      strip.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - strip.clientWidth / 2, behavior: smooth && !stage.still ? 'smooth' : 'auto' });
+      if (!smooth) update();
+    };
+    const stageEl = h('div', { class: 'sc-stage' }, cv, rarTag, lockTag,
+      h('button', { class: 'sc-nav sc-nav--l', 'aria-label': 'Previous skin', onclick: () => go(cur - 1) }, icon('back')),
+      h('button', { class: 'sc-nav sc-nav--r', 'aria-label': 'Next skin', onclick: () => go(cur + 1) }, icon('next')));
+    // swipe the stage itself too
+    let sx = 0, sy = 0, down = false;
+    stageEl.addEventListener('pointerdown', e => { down = true; sx = e.clientX; sy = e.clientY; });
+    stageEl.addEventListener('pointerup', e => {
+      if (!down) return; down = false;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.3) go(cur + (dx < 0 ? 1 : -1));
+    });
+    stageEl.addEventListener('pointercancel', () => { down = false; });
+    const chips = groups.map(([gk, label]) => {
+      const items = list.filter(s => groupOf(s) === gk);
+      return h('button', { class: 'chip', 'data-g': gk, onclick: () => go(list.indexOf(items[0])) }, `${label} ${items.filter(owns).length}/${items.length}`);
+    });
+    const cards = list.map((s, i) => {
+      const own = owns(s), on = S.eq.skin === s.id;
+      return h('button', { class: 'sc-card' + (own ? '' : ' is-locked'), role: 'option', 'aria-label': `${s.name}, ${RARITY[s.rarity].name}${own ? (on ? ', equipped' : '') : ', locked'}`,
+        onclick: () => { if (i !== cur) go(i); else if (own) equip(s); } },
+        h('i', { class: 'sc-bar', style: { background: RARITY[s.rarity].color } }), SkinArt.preview(s, 50), h('span', { class: 'nm' }, s.name),
+        own ? (on ? h('span', { class: 'sc-badge' }, icon('check')) : null) : h('span', { class: 'sc-padlock' }, icon('lock')));
+    });
+    const strip = h('div', { class: 'sc-strip', role: 'listbox', 'aria-label': 'Skins' }, cards);
+    const info = h('div', { class: 'card sc-info' });
+    const refresh = id => { this.scSkin = id; this.locker(); };
+    const equip = s => { S.eq.skin = s.id; Progress.save(); Sound.tick(); Haptics.buzz(12); this.toast(`${s.name} equipped`, 'sun', 'check'); refresh(s.id); };
+    const showInfo = () => {
+      const s = list[cur], u = skinUnlock(s, shop), on = S.eq.skin === s.id, rar = RARITY[s.rarity];
+      rarTag.textContent = rar.name; rarTag.style.background = rar.color;
+      stageEl.classList.toggle('is-locked', !u.own); lockTag.hidden = u.own;
+      chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.g === groupOf(s))));
+      cards.forEach((c, i) => c.classList.toggle('is-center', i === cur));
+      let how;
+      if (u.own) how = h('div', { class: 'sc-how' }, h('span', { class: 'sc-ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 't1' }, on ? 'Equipped' : 'Unlocked'), h('div', { class: 't2' }, s.sig ? u.note : on ? 'This is the skin you play as.' : 'Yours to wear. Tap Equip, or tap the card in the middle.')));
+      else {
+        const [n, goal, unit] = u.prog || [0, 1, ''];
+        how = h('div', { class: 'sc-how' }, icon(u.icon, 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, u.head), h('div', { class: 't2' }, u.how),
+          u.prog ? [h('div', { class: 'bar bar--sun' }, h('i', { style: { width: clamp(n / goal * 100, 0, 100) + '%' } })), h('div', { class: 'sc-num' }, `${fmtNum(n)}${unit} / ${fmtNum(goal)}${unit}`)] : null));
+      }
+      let act = null;
+      if (u.own) act = h('button', { class: 'btn btn--sun btn--wide', disabled: on, onclick: () => equip(s) }, icon('check'), on ? 'Equipped' : 'Equip');
+      else if (u.deal) {
+        const p = u.deal.price, cost = p.gems ? `${fmtNum(p.gems)} gems` : `${fmtNum(p.coins)} coins`, can = p.gems ? S.gems >= p.gems : S.coins >= p.coins;
+        act = h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', style: { flex: 1 }, disabled: !can, onclick: () => { if (Progress.buyShop(u.deal)) { Sound.reveal(s.rarity); this.toast(`${s.name} is yours`, 'sun', 'check'); refresh(s.id); } } }, icon(p.gems ? 'gem' : 'coin'), `Buy for ${cost}`),
+          h('button', { class: 'btn', disabled: S.shards < u.cost, onclick: () => craft(s) }, icon('shard'), fmtNum(u.cost)));
+      } else if (u.kind === 'loot') act = h('button', { class: 'btn btn--wide', disabled: S.shards < u.cost, onclick: () => craft(s) }, icon('shard'), `Craft for ${fmtNum(u.cost)} shards`);
+      info.replaceChildren(...[h('div', { class: 'sc-top' }, h('div', { class: 'sc-name' }, s.name), h('div', { class: 'sc-count' }, `${cur + 1} of ${list.length}`)),
+        how, !u.own && u.note ? h('p', { class: 'sc-note' }, u.note) : null, act].filter(Boolean));
+      stage.set(s, s.sig ? s.sig.trail : S.eq.trail);
+    };
+    const craft = s => { if (Progress.craft('skin', s.id)) { Sound.reveal(s.rarity); this.toast(`Crafted ${s.name}`, 'sun', 'check'); refresh(s.id); } };
+    // scale cards by their distance from the middle; whichever is closest is the one on stage
+    const update = () => {
+      rafId = 0;
+      const mid = strip.scrollLeft + strip.clientWidth / 2;
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i], d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid), n = Math.min(1.6, d / (c.offsetWidth + 10));
+        if (d < bd) { bd = d; best = i; }
+        c.style.transform = `scale(${(1.14 - n * 0.2).toFixed(3)})`; c.style.opacity = (1 - n * 0.28).toFixed(2);
+      }
+      if (best !== cur) { cur = best; this.scSkin = list[cur].id; showInfo(); if (ready) Sound.tick(); }
+    };
+    strip.addEventListener('scroll', () => { if (!rafId) rafId = requestAnimationFrame(update); }, { passive: true });
+    const onKey = e => {
+      if (!strip.isConnected) { document.removeEventListener('keydown', onKey); return; }
+      if (!this.modalEl.hidden || (e.target && e.target.closest && e.target.closest('input, textarea')) || this.tab !== 'locker') return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(cur + (e.key === 'ArrowLeft' ? -1 : 1)); }
+    };
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => {
+      if (!strip.isConnected) return;
+      go(Math.max(0, list.findIndex(s => s.id === (this.scSkin || S.eq.skin))), false);
+      ready = true; stage.start();
+    }, 0);
+    return h('div', { class: 'showcase' }, stageEl, strip, info, h('div', { class: 'sc-jump', 'aria-label': 'Jump to a group' }, chips));
   },
   itemTile(kind, it, art, owned, on) {
     const t = h('button', { class: 'item' + (owned ? '' : ' is-locked') + (on ? ' is-on' : ''), 'aria-label': it.name, onclick: () => {
@@ -511,7 +757,7 @@ const UI = {
       h('h2', { class: 'h3' }, `Season track: ${got} of ${SEASON_TIERS} tiers`), h('p', { class: 'lead' }, `Every match and quest earns season XP. This season ends in ${seasonEnds()} days. Tier 20 and tier 40 are skins you can only get here.`),
       h('div', { class: 'bar bar--sun' }, h('i', { style: { width: (S.season.xp % SEASON_XP) / SEASON_XP * 100 + '%' } })), track,
       h('h2', { class: 'h3' }, `Achievements: ${achDone} of ${ACHIEVEMENTS.length}`),
-      ACHIEVEMENTS.map(a => h('div', { class: 'card', style: S.ach[a.id] ? null : { opacity: 0.72 } }, icon(S.ach[a.id] ? 'trophy' : 'lock', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, a.name), h('div', { class: 't2' }, a.desc + (a.title ? `. Unlocks the "${TITLE[a.title].name}" title.` : '.'))), h('span', { class: 'pill' }, icon('gem'), a.gems))),
+      ACHIEVEMENTS.map(a => h('div', { class: 'card', style: S.ach[a.id] ? null : { opacity: 0.72 } }, icon(S.ach[a.id] ? 'trophy' : 'lock', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, a.name), h('div', { class: 't2' }, [a.desc].concat(a.sig ? [`Unlocks the ${a.sig.name} signature set`] : [], a.title ? [`Unlocks the "${TITLE[a.title].name}" title`] : []).join('. ') + '.')), h('span', { class: 'pill' }, icon('gem'), a.gems))),
     ]);
   },
 

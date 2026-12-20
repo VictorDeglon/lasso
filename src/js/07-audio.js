@@ -122,6 +122,12 @@ const Sound = {
     }
     if (pct > 1.2) { this.thump(t, 120, 48, 0.35, 0.22, this.sfx); this.bell(this.note(tn[0] + 12), t + steps * 0.055, 0.05, this.sfx, 0, 1.6); }
   },
+  nibble() { // a few cells nipped off an edge: one soft, short note
+    if (!this.ok()) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._nib || 0) < 0.12) return; this._nib = now;
+    this.pluck(this.note(this.tones(1)[0]), now + 0.005, 0.06, this.sfx, 0);
+  },
   kill() { // you cut someone: a crisp snip and a bright two-note answer
     if (!this.ok()) return;
     const t = this.ctx.currentTime + 0.005, tn = this.tones(2);

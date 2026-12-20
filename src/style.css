@@ -20,7 +20,15 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky-deep); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 button { font: inherit; color: inherit; }
-input, textarea { font: inherit; user-select: text; -webkit-user-select: text; }
+input, textarea { font: inherit; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+/* nothing in the game selects, highlights, drags or long-presses into a menu; only text fields (and the
+   copyable code boxes, .sigtext) take a selection */
+*, *::before, *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+img, canvas, svg, a { -webkit-user-drag: none; }
+:focus:not(:focus-visible) { outline: none; }
+::selection { background: transparent; }
+input::selection, textarea::selection, .sigtext::selection { background: rgba(255, 200, 61, .55); }
 [hidden] { display: none !important; }
 #game { position: fixed; inset: 0; display: block; touch-action: none; }
 #touch { position: fixed; inset: 0; touch-action: none; z-index: 2; }
@@ -306,3 +314,43 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 .sigpaste { width: 100%; margin: 6px 0; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 12px; font: 600 12px/1.3 ui-monospace, Menlo, monospace; resize: vertical; }
 /* on white sheets the outlined screen text is too heavy: plain ink there */
 .sheet .lead, .sheet .h3 { color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; }
+
+/* ---------- skin showcase (Locker > Skins) ---------- */
+.showcase { display: flex; flex-direction: column; gap: 12px; }
+.sc-jump { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
+.sc-jump::-webkit-scrollbar { display: none; }
+.sc-jump .chip { font-size: 13px; padding: 6px 11px; }
+.sc-stage { position: relative; height: clamp(190px, 29vh, 250px); border: 3px solid var(--ink); border-radius: 22px; box-shadow: var(--lift); overflow: hidden; background: #eef1ff; touch-action: pan-y; }
+.sc-stage canvas { display: block; width: 100%; height: 100%; transition: filter .3s ease; }
+.sc-stage.is-locked canvas { filter: saturate(.78) brightness(.97); }
+.sc-rar, .sc-lock { position: absolute; top: 10px; display: inline-flex; align-items: center; gap: 5px; border: 3px solid var(--ink); border-radius: 999px; font-weight: 900; font-size: 13px; box-shadow: 0 3px 0 var(--ink); line-height: 1; }
+.sc-rar { left: 10px; padding: 5px 11px; color: var(--ink); }
+.sc-lock { right: 10px; padding: 3px 11px 3px 5px; background: var(--chalk); }
+.sc-lock .ico { width: 22px; height: 22px; }
+.sc-nav { position: absolute; top: 50%; margin-top: -19px; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 3px solid var(--ink); background: var(--chalk); box-shadow: 0 3px 0 var(--ink); display: grid; place-items: center; cursor: pointer; opacity: .9; }
+.sc-nav .ico { width: 22px; height: 22px; }
+.sc-nav--l { left: 8px; }
+.sc-nav--r { right: 8px; }
+.sc-nav:active { transform: translateY(3px); box-shadow: 0 0 0 var(--ink); }
+.sc-strip { position: relative; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 12px calc(50% - 39px) 14px; margin: -6px 0; scrollbar-width: none; overscroll-behavior-x: contain; }
+.sc-strip::-webkit-scrollbar { display: none; }
+.sc-card { flex: 0 0 78px; scroll-snap-align: center; appearance: none; font: inherit; color: inherit; background: var(--chalk); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 3px 0 var(--ink); padding: 9px 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; overflow: hidden; cursor: pointer; transform-origin: 50% 60%; }
+.sc-card.is-center { background: var(--sun); }
+.sc-card .sc-bar { position: absolute; left: 0; right: 0; top: 0; height: 5px; }
+.sc-card .nm { font-size: 11px; font-weight: 900; line-height: 1.1; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.sc-card.is-locked canvas { filter: grayscale(.6) brightness(.95); opacity: .75; }
+.sc-padlock, .sc-badge { position: absolute; right: 3px; top: 8px; width: 20px; height: 20px; }
+.sc-padlock .ico { width: 20px; height: 20px; }
+.sc-badge { background: var(--mint); border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; }
+.sc-badge .ico { width: 12px; height: 12px; }
+.sc-info { flex-direction: column; align-items: stretch; gap: 10px; }
+.sc-top { display: flex; align-items: baseline; gap: 10px; }
+.sc-name { flex: 1; font-size: 22px; font-weight: 900; line-height: 1.1; }
+.sc-count { font-size: 13px; font-weight: 900; color: var(--ink-soft); white-space: nowrap; }
+.sc-how { display: flex; align-items: center; gap: 12px; }
+.sc-how .grow { flex: 1; min-width: 0; }
+.sc-ok { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--mint); border: 3px solid var(--ink); display: grid; place-items: center; }
+.sc-ok .ico { width: 18px; height: 18px; }
+.sc-num { font-size: 12px; font-weight: 900; color: var(--ink-soft); margin-top: 4px; text-align: right; }
+.sc-note { margin: 0; font-size: 13px; line-height: 1.35; color: var(--ink-soft); }
+@media (prefers-reduced-motion: reduce) { .sc-strip { scroll-behavior: auto; } }

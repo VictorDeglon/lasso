@@ -1,5 +1,6 @@
 // Headless soak test: bots-only matches on several maps/modes; checks invariants and speed.
 import { World, MODES, MAPS, Maps, BOT_TIERS, PALETTE, BOT_NAMES } from './sim-shim.mjs';
+import { watch, scan } from './checks.mjs';
 
 const args = process.argv.slice(2);
 const secs = Number(args[0] || 120);
@@ -34,6 +35,8 @@ for (const c of cases) {
   let k = 0;
   const factory = () => ({ name: BOT_NAMES[k++ % BOT_NAMES.length], color: PALETTE[k % PALETTE.length], tier: tiers[k % tiers.length], personality: ['balanced', 'greedy', 'hunter', 'turtle', 'chaotic'][k % 5] });
   const world = new World({ map, mode: c.mode, seed: 99, botFactory: factory });
+  const wt = watch(world), seen = new Set();
+  const report = list => { for (const m of list) { const k = m.replace(/[\d.,]+/g, '#'); if (seen.has(k)) continue; seen.add(k); console.log(`  ${m} (t=${world.time.toFixed(1)}s)`); failures++; } };
   for (let i = 0; i < nPlayers; i++) { const s = factory(); world.addPlayer({ ...s, isBot: true }); }
   const counts = { capture: 0, death: 0, cut: 0, self: 0, clash: 0, swallowed: 0, hole: 0, storm: 0, zap: 0, powerup: 0, ability: 0 };
   let worst = 0, total = 0, ticks = 0;
@@ -48,17 +51,15 @@ for (const c of cases) {
       if (e.type === 'powerup') counts.powerup++;
       if (e.type === 'ability') counts.ability++;
       if (e.type === 'gold') counts.gold = (counts.gold || 0) + e.n;
+      if (e.type === 'island') counts.island = (counts.island || 0) + 1;
+      if (e.type === 'capture' && e.small) counts.nibble = (counts.nibble || 0) + 1;
     }
+    wt.events();
+    if (s % 90 === 0) report(scan(world));
     world.events.length = 0; world.changes.length = 0; world.dirty.clear();
   }
   // invariants
-  const real = new Map();
-  for (let i = 0; i < world.N; i++) { const o = world.owner[i]; if (o) real.set(o, (real.get(o) || 0) + 1); if (o && map.solid[i]) { console.log('  owned solid cell!'); failures++; break; } }
-  for (let f = 1; f < world.factions.length; f++) {
-    const fa = world.factions[f];
-    if ((real.get(f) || 0) !== fa.count) { console.log(`  faction ${f} count mismatch ${fa.count} vs ${real.get(f) || 0}`); failures++; }
-  }
-  for (let i = 0; i < world.N; i++) { const t = world.trail[i]; if (t) { const p = world.players[t - 1]; if (!p.alive || !p.outside) { console.log(`  stale trail cell for ${p.name} alive=${p.alive} outside=${p.outside}`); failures++; break; } } }
+  report(scan(world)); report(wt.probs);
   const rk = world.ranking().slice(0, 4).map(r => `${r.name}:${(r.pct * 100).toFixed(1)}%`).join(' ');
   console.log(`${c.map.padEnd(14)} ${c.mode.padEnd(8)} map ${map.w}x${map.h} built ${tb.toFixed(0)}ms | ${(world.time).toFixed(0)}s ${world.over ? 'over:' + world.result.reason : ''} | tick avg ${(total / ticks).toFixed(3)}ms worst ${worst.toFixed(1)}ms`);
   console.log(`   ${JSON.stringify(counts)}`);

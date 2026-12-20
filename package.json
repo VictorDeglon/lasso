@@ -1,11 +1,12 @@
 {
   "name": "lasso",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "LASSO: a territory-capture arena game. Loop out, close the loop, own the map.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node tools/simtest.mjs"
+    "test": "node build.mjs && node tools/scenarios.mjs && node tools/simtest.mjs",
+    "soak": "node build.mjs && node tools/arenasoak.mjs"
   }
 }

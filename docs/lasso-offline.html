@@ -33,7 +33,15 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky-deep); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 button { font: inherit; color: inherit; }
-input, textarea { font: inherit; user-select: text; -webkit-user-select: text; }
+input, textarea { font: inherit; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+/* nothing in the game selects, highlights, drags or long-presses into a menu; only text fields (and the
+   copyable code boxes, .sigtext) take a selection */
+*, *::before, *::after { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+img, canvas, svg, a { -webkit-user-drag: none; }
+:focus:not(:focus-visible) { outline: none; }
+::selection { background: transparent; }
+input::selection, textarea::selection, .sigtext::selection { background: rgba(255, 200, 61, .55); }
 [hidden] { display: none !important; }
 #game { position: fixed; inset: 0; display: block; touch-action: none; }
 #touch { position: fixed; inset: 0; touch-action: none; z-index: 2; }
@@ -319,6 +327,46 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 .sigpaste { width: 100%; margin: 6px 0; padding: 8px 10px; border: 3px solid var(--ink); border-radius: 12px; font: 600 12px/1.3 ui-monospace, Menlo, monospace; resize: vertical; }
 /* on white sheets the outlined screen text is too heavy: plain ink there */
 .sheet .lead, .sheet .h3 { color: var(--ink); -webkit-text-stroke: 0; text-shadow: none; }
+
+/* ---------- skin showcase (Locker > Skins) ---------- */
+.showcase { display: flex; flex-direction: column; gap: 12px; }
+.sc-jump { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
+.sc-jump::-webkit-scrollbar { display: none; }
+.sc-jump .chip { font-size: 13px; padding: 6px 11px; }
+.sc-stage { position: relative; height: clamp(190px, 29vh, 250px); border: 3px solid var(--ink); border-radius: 22px; box-shadow: var(--lift); overflow: hidden; background: #eef1ff; touch-action: pan-y; }
+.sc-stage canvas { display: block; width: 100%; height: 100%; transition: filter .3s ease; }
+.sc-stage.is-locked canvas { filter: saturate(.78) brightness(.97); }
+.sc-rar, .sc-lock { position: absolute; top: 10px; display: inline-flex; align-items: center; gap: 5px; border: 3px solid var(--ink); border-radius: 999px; font-weight: 900; font-size: 13px; box-shadow: 0 3px 0 var(--ink); line-height: 1; }
+.sc-rar { left: 10px; padding: 5px 11px; color: var(--ink); }
+.sc-lock { right: 10px; padding: 3px 11px 3px 5px; background: var(--chalk); }
+.sc-lock .ico { width: 22px; height: 22px; }
+.sc-nav { position: absolute; top: 50%; margin-top: -19px; width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 3px solid var(--ink); background: var(--chalk); box-shadow: 0 3px 0 var(--ink); display: grid; place-items: center; cursor: pointer; opacity: .9; }
+.sc-nav .ico { width: 22px; height: 22px; }
+.sc-nav--l { left: 8px; }
+.sc-nav--r { right: 8px; }
+.sc-nav:active { transform: translateY(3px); box-shadow: 0 0 0 var(--ink); }
+.sc-strip { position: relative; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 12px calc(50% - 39px) 14px; margin: -6px 0; scrollbar-width: none; overscroll-behavior-x: contain; }
+.sc-strip::-webkit-scrollbar { display: none; }
+.sc-card { flex: 0 0 78px; scroll-snap-align: center; appearance: none; font: inherit; color: inherit; background: var(--chalk); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 3px 0 var(--ink); padding: 9px 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; overflow: hidden; cursor: pointer; transform-origin: 50% 60%; }
+.sc-card.is-center { background: var(--sun); }
+.sc-card .sc-bar { position: absolute; left: 0; right: 0; top: 0; height: 5px; }
+.sc-card .nm { font-size: 11px; font-weight: 900; line-height: 1.1; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.sc-card.is-locked canvas { filter: grayscale(.6) brightness(.95); opacity: .75; }
+.sc-padlock, .sc-badge { position: absolute; right: 3px; top: 8px; width: 20px; height: 20px; }
+.sc-padlock .ico { width: 20px; height: 20px; }
+.sc-badge { background: var(--mint); border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; }
+.sc-badge .ico { width: 12px; height: 12px; }
+.sc-info { flex-direction: column; align-items: stretch; gap: 10px; }
+.sc-top { display: flex; align-items: baseline; gap: 10px; }
+.sc-name { flex: 1; font-size: 22px; font-weight: 900; line-height: 1.1; }
+.sc-count { font-size: 13px; font-weight: 900; color: var(--ink-soft); white-space: nowrap; }
+.sc-how { display: flex; align-items: center; gap: 12px; }
+.sc-how .grow { flex: 1; min-width: 0; }
+.sc-ok { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--mint); border: 3px solid var(--ink); display: grid; place-items: center; }
+.sc-ok .ico { width: 18px; height: 18px; }
+.sc-num { font-size: 12px; font-weight: 900; color: var(--ink-soft); margin-top: 4px; text-align: right; }
+.sc-note { margin: 0; font-size: 13px; line-height: 1.35; color: var(--ink-soft); }
+@media (prefers-reduced-motion: reduce) { .sc-strip { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
@@ -331,7 +379,7 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 <noscript><p style="color:#fff;font:700 18px sans-serif;padding:24px">LASSO needs JavaScript turned on.</p></noscript>
 <script>(() => {
 'use strict';
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 // ---- 00-util.js ----
 // ---------- math, random, color, time helpers (no DOM) ----------
 const TAU = Math.PI * 2;
@@ -1050,6 +1098,7 @@ class World {
     this.stamp = new Uint32Array(N);
     this.gen = 1;
     this.queue = new Int32Array(N);
+    this.splitQ = new Set(); this.holeQ = new Set(); this.tidyRR = 0;
     this.players = [];
     this.factions = [null];
     this.tick = 0; this.time = 0;
@@ -1099,7 +1148,7 @@ class World {
       isBot: !!spec.isBot, human: !spec.isBot, netId: spec.netId || null, gone: false,
       tier: spec.tier || null, personality: spec.personality || 'balanced', nemesis: spec.nemesis || null,
       alive: false, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ex: 0, ey: 0, angle: 0, target: 0, cx: 0, cy: 0,
-      outside: false, trailCells: [], trailPts: [], trailVer: 0,
+      outside: false, trailCells: [], trailPts: [], trailVer: 0, lastIn: -1,
       fx: { surge: 0, aegis: 0, frost: 0, star: 0, dash: 0, boost: 0 },
       kit: perkKit(spec.perks, this.fair), speedMul: spec.speedMul || 1,
       ability: { id: this.fair ? 'dash' : (ABILITIES[spec.ability] ? spec.ability : 'dash'), cd: 2 },
@@ -1119,7 +1168,10 @@ class World {
     }
     this.factions[p.fid].members++;
     this.players[pid - 1] = p;
-    this.spawn(p);
+    if (!this.spawn(p)) {
+      const pos = p.human ? this.makeRoom(p) : null;
+      if (!pos || !this.spawn(p, pos)) p.respawnT = p.human ? 0.5 : this.rng.range(1, 2.5); // waits for open ground
+    }
     return p;
   }
   newFactionFor(p) {
@@ -1145,9 +1197,10 @@ class World {
   }
 
   // Best of several open spots: the one farthest from everyone (humans count as closer than they are, so
-  // bots do not pile in around a player), well clear of other land.
-  findSpawn(r, openOnly) {
-    const m = this.map, w = this.w, rng = this.rng;
+  // bots do not pile in around a player). Only ground nobody owns, with a margin, and never a trail:
+  // returns null when there is no such spot, and the caller waits or makes room.
+  findSpawn(r) {
+    const w = this.w, rng = this.rng;
     const spread = (x, y) => {
       let d = 1e9;
       for (const q of this.players) if (q && q.alive) { const e = Math.sqrt(dist2(q.x, q.y, x, y)) * (q.human ? 0.6 : 1); if (e < d) d = e; }
@@ -1156,7 +1209,7 @@ class World {
     for (let pass = 0; pass < 4; pass++) {
       const minHead = [16, 10, 6, 0][pass];
       let best = null, bestD = -1, found = 0;
-      for (let t = 0; t < 90 && found < 12; t++) {
+      for (let t = 0; t < 110 && found < 12; t++) {
         let x, y;
         if (this.mode.teams && this._spawnTeam !== undefined) {
           const half = this._spawnTeam === 0 ? [0.08, 0.42] : [0.58, 0.92];
@@ -1166,46 +1219,80 @@ class World {
           x = this.zone.cx + Math.cos(a) * d; y = this.zone.cy + Math.sin(a) * d;
         } else { x = rng.range(3, w - 3); y = rng.range(3, this.h - 3); }
         x = Math.floor(x) + 0.5; y = Math.floor(y) + 0.5;
-        let ok = true;
-        const R = r + 2 - pass * 0.5;
-        for (let dy = -Math.ceil(R); dy <= Math.ceil(R) && ok; dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
-          if (dx * dx + dy * dy > R * R) continue;
-          const cx = Math.floor(x + dx), cy = Math.floor(y + dy);
-          if (cx < 0 || cy < 0 || cx >= w || cy >= this.h) { ok = false; break; }
-          const i = cy * w + cx;
-          if (m.solid[i] || this.storm[i] || this.trail[i] || (pass < 3 && this.owner[i]) || (pass < 2 && m.floor[i])) { ok = false; break; }
-        }
-        if (!ok) continue;
+        if (!this.discOpen(x, y, r + 2 - pass * 0.5, pass < 2)) continue;
         found++;
         const d = spread(x, y);
         if (d > bestD) { bestD = d; best = { x, y }; }
       }
       if (best && (bestD >= minHead || pass === 3)) return best;
-      if (openOnly && pass === 2) return best; // nowhere free of land: let the caller wait
     }
-    // last resort: any claimable cell
-    for (let t = 0; t < 5000; t++) { const i = this.rng.int(0, this.N - 1); if (!m.solid[i] && !this.storm[i]) return { x: i % w + 0.5, y: ((i / w) | 0) + 0.5 }; }
-    return { x: m.cx, y: m.cy };
+    return null;
   }
-
-  spawn(p, at) {
-    const r = C.SPAWN_R + p.kit.spawnR;
-    let pos = at || null;
+  // every cell within R of (x,y) is on the map, open, trail-free and unowned (or fid's own), and if asked plain floor
+  discOpen(x, y, R, plain, fid = -1) {
+    const m = this.map, w = this.w, c = Math.ceil(R);
+    for (let dy = -c; dy <= c; dy++) for (let dx = -c; dx <= c; dx++) {
+      if (dx * dx + dy * dy > R * R) continue;
+      const cx = Math.floor(x + dx), cy = Math.floor(y + dy);
+      if (cx < 0 || cy < 0 || cx >= w || cy >= this.h) return false;
+      const i = cy * w + cx;
+      if (m.solid[i] || this.storm[i] || this.trail[i] || (this.owner[i] && this.owner[i] !== fid) || (plain && m.floor[i])) return false;
+    }
+    return true;
+  }
+  // Where p can come in: a teammate inside their crew's own land when it has room, anyone else on open ground.
+  spawnPos(p) {
     if (this.mode.teams) {
       const f = this.factions[p.fid];
-      if (f.count > 30) { // respawn inside team land
-        for (let t = 0; t < 200 && !pos; t++) {
+      if (f.count > 30) {
+        for (let t = 0; t < 200; t++) {
           const x = this.rng.int(f.minX, f.maxX), y = this.rng.int(f.minY, f.maxY), i = y * this.w + x;
-          if (this.owner[i] === p.fid && !this.trail[i]) {
-            let near = false; for (const q of this.players) if (q && q.alive && q.fid !== p.fid && dist2(q.x, q.y, x, y) < 64) near = true;
-            if (!near) pos = { x: x + 0.5, y: y + 0.5 };
-          }
+          if (this.owner[i] !== p.fid || this.trail[i]) continue;
+          if (!this.discOpen(x + 0.5, y + 0.5, C.SPAWN_R + p.kit.spawnR + 0.5, false, p.fid)) continue; // the crew's own land only
+          let near = false; for (const q of this.players) if (q && q.alive && q.fid !== p.fid && dist2(q.x, q.y, x, y) < 64) near = true;
+          if (!near) return { x: x + 0.5, y: y + 0.5 };
         }
       }
       this._spawnTeam = p.team;
     }
-    if (!pos) pos = this.findSpawn(r, false);
+    const pos = this.findSpawn(C.SPAWN_R + p.kit.spawnR);
     this._spawnTeam = undefined;
+    return pos;
+  }
+  // A person needs in and the map is full: send a bot or two home to clear some ground. Prefers the
+  // smallest bot that still holds a decent patch, so the arena changes as little as possible.
+  makeRoom(p) {
+    if (this.mode.teams) return null; // a crew's land outlives its bots, so sending one home frees nothing
+    const r = C.SPAWN_R + p.kit.spawnR;
+    for (let k = 0; k < 4; k++) {
+      const bots = this.players.filter(q => q && !q.gone && q.isBot);
+      if (!bots.length) break;
+      const land = q => this.factions[q.fid] ? this.factions[q.fid].count : 0;
+      const big = bots.filter(q => land(q) >= 40).sort((a, b) => land(a) - land(b));
+      const v = big[0] || bots.sort((a, b) => land(b) - land(a))[0];
+      const f = this.factions[v.fid], box = f && f.maxX >= 0 ? [f.minX, f.minY, f.maxX, f.maxY] : null;
+      this.removePlayer(v);
+      this.events.push({ type: 'made-room', pid: v.pid, name: v.name });
+      const pos = this.findSpawn(r) || (box && this.openSpotIn(box, r));
+      if (pos) return pos;
+    }
+    return this.findSpawn(r);
+  }
+  openSpotIn(box, r) {
+    let best = null, bestD = -1;
+    for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) {
+      const cx = x + 0.5, cy = y + 0.5;
+      if (!this.discOpen(cx, cy, r + 0.5, false)) continue;
+      let d = 1e9; for (const q of this.players) if (q && q.alive) d = Math.min(d, dist2(q.x, q.y, cx, cy));
+      if (d > bestD) { bestD = d; best = { x: cx, y: cy }; }
+    }
+    return best;
+  }
+
+  spawn(p, at) {
+    const r = C.SPAWN_R + p.kit.spawnR;
+    const pos = at || this.spawnPos(p);
+    if (!pos) return false;
     p.x = p.px = pos.x; p.y = p.py = pos.y;
     p.angle = p.target = this.rng.range(-Math.PI, Math.PI);
     p.vx = Math.cos(p.angle) * C.SPEED * 0.5; p.vy = Math.sin(p.angle) * C.SPEED * 0.5;
@@ -1213,11 +1300,12 @@ class World {
     p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++;
     for (const k in p.fx) p.fx[k] = 0;
     p.fx.aegis = 1.2; // brief spawn protection
-    p.cx = Math.floor(p.x); p.cy = Math.floor(p.y);
+    p.cx = Math.floor(p.x); p.cy = Math.floor(p.y); p.lastIn = p.cy * this.w + p.cx;
     p.stats.lifeStart = this.time;
     p.brain = null;
     this.claimDisc(p, p.x, p.y, r, true);
     this.events.push({ type: 'spawn', pid: p.pid });
+    return true;
   }
 
   claimDisc(p, cx, cy, r, quiet) {
@@ -1231,6 +1319,7 @@ class World {
       if (o && o !== p.fid) lost.add(o);
       this.setOwner(i, p.fid);
     }
+    this.splitQ.add(p.fid); // a blast across a wall can land in two pieces
     if (!quiet) this.afterClaim(p, lost);
   }
 
@@ -1238,8 +1327,15 @@ class World {
     const o = this.owner[i];
     if (o === f) return;
     if (f && this.gold && this.gold[i]) { this.gold[i] = 0; this.goldLeft--; } // land always covers gold
-    if (o) { this.factions[o].count--; this.dirty.add(o); }
+    if (o) { this.factions[o].count--; this.dirty.add(o); this.splitQ.add(o); }
     this.owner[i] = f;
+    if (!f) { // a cell went blank: whoever is around it may now have a hole to fill
+      const w = this.w, x = i % w, own = this.owner;
+      if (x > 0 && own[i - 1]) this.holeQ.add(own[i - 1]);
+      if (x < w - 1 && own[i + 1]) this.holeQ.add(own[i + 1]);
+      if (i >= w && own[i - w]) this.holeQ.add(own[i - w]);
+      if (i + w < this.N && own[i + w]) this.holeQ.add(own[i + w]);
+    }
     if (f) {
       const fa = this.factions[f]; fa.count++; this.dirty.add(f);
       const x = i % this.w, y = (i - x) / this.w;
@@ -1275,6 +1371,7 @@ class World {
     const t = this.trail[i];
     if (t === p.pid && p.outside) return;
     if (this.owner[i] === p.fid) {
+      p.lastIn = i;
       if (p.outside) this.capture(p);
     } else {
       if (!p.outside) {
@@ -1346,6 +1443,7 @@ class World {
     }
     p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++;
     p.outside = false;
+    this.splitQ.add(fid); // a loop that ran through storm leaves gaps the storm will not give up
     minX = Math.max(0, minX - 1); minY = Math.max(0, minY - 1); maxX = Math.min(w - 1, maxX + 1); maxY = Math.min(this.h - 1, maxY + 1);
     if (++this.gen > 4e9) { this.stamp.fill(0); this.gen = 1; }
     const gen = this.gen, st = this.stamp, q = this.queue;
@@ -1378,14 +1476,22 @@ class World {
     }
     if (gained > 0) {
       const mult = p.fx.star > 0 ? 2 : 1;
-      p.stats.captures++; p.stats.cells += gained; p.stats.score += gained * mult;
-      p.combo = this.time - p.lastCap < 3.5 ? p.combo + 1 : 1;
-      p.lastCap = this.time;
-      if (p.combo > p.stats.bestCombo) p.stats.bestCombo = p.combo;
-      this.events.push({ type: 'capture', pid: p.pid, n: gained, x: n ? sx / n + 0.5 : p.x, y: n ? sy / n + 0.5 : p.y, combo: p.combo, star: mult > 1 });
+      p.stats.cells += gained; p.stats.score += gained * mult;
+      // Only a real loop counts as a capture and builds a combo. Skimming a bumpy edge nips off a few cells
+      // at a time; those still land, but quietly, and they neither raise nor extend a combo.
+      const real = gained >= this.comboMin();
+      if (real) {
+        p.stats.captures++;
+        p.combo = this.time - p.lastCap < 3.5 ? p.combo + 1 : 1;
+        p.lastCap = this.time;
+        if (p.combo > p.stats.bestCombo) p.stats.bestCombo = p.combo;
+      }
+      this.events.push({ type: 'capture', pid: p.pid, n: gained, x: n ? sx / n + 0.5 : p.x, y: n ? sy / n + 0.5 : p.y, combo: real ? p.combo : 0, small: !real, star: mult > 1 });
     }
     this.afterClaim(p, lost);
   }
+
+  comboMin() { return Math.max(14, Math.round(this.claimable * 0.0007)); }
 
   afterClaim(p, lost) {
     for (const fo of lost) {
@@ -1404,6 +1510,130 @@ class World {
       }
     }
     if (p.outside && this.owner[p.cy * this.w + p.cx] === p.fid) this.capture(p);
+  }
+
+  // Land stays in one piece per player and has no pockets. Once a tick: a faction that lost cells keeps only
+  // the pieces its players stand in or set out from (the rest goes blank), and pockets ringed all the way
+  // round by one faction become theirs. Land is joined only through shared sides (a corner touch draws as a
+  // pinch, so it does not count), while a pocket is closed even by a corner touch, as in capture(). Changes
+  // queue the factions they touch; on top of that, every third tick one faction in turn gets both checks.
+  tidyLand() {
+    const nf = this.factions.length - 1;
+    if (nf > 0 && this.tick % 3 === 0) {
+      const f = 1 + (this.tidyRR++ % nf), fa = this.factions[f];
+      if (fa && fa.count > 0) { this.splitQ.add(f); this.holeQ.add(f); }
+    }
+    for (let pass = 0; pass < 4 && (this.splitQ.size || this.holeQ.size); pass++) {
+      const sq = [...this.splitQ]; this.splitQ.clear();
+      for (const fid of sq) this.dropIslands(fid);
+      const hq = [...this.holeQ]; this.holeQ.clear();
+      for (const fid of hq) this.fillHoles(fid);
+    }
+    this.splitQ.clear(); this.holeQ.clear();
+  }
+  // the land cell p is attached to: where they stand, or where they last left their land
+  anchorOf(p) {
+    const w = this.w, own = this.owner, hi = p.cy * w + p.cx;
+    if (!p.outside && own[hi] === p.fid) return hi;
+    if (p.lastIn >= 0 && own[p.lastIn] === p.fid) return p.lastIn;
+    return this.nearestOwn(p.fid, p.lastIn >= 0 ? p.lastIn : hi);
+  }
+  nearestOwn(fid, i) {
+    const f = this.factions[fid], w = this.w, own = this.owner, x0 = i % w, y0 = (i - x0) / w;
+    let best = -1, bd = 1e18;
+    for (let y = f.minY; y <= f.maxY; y++) for (let x = f.minX; x <= f.maxX; x++) {
+      const j = y * w + x; if (own[j] !== fid) continue;
+      const d = (x - x0) * (x - x0) + (y - y0) * (y - y0); if (d < bd) { bd = d; best = j; }
+    }
+    return best;
+  }
+  // flood fid's land from the given cells through shared sides; returns how many cells it reached
+  floodLand(fid, starts, gen) {
+    const w = this.w, N = this.N, own = this.owner, st = this.stamp, q = this.queue;
+    let qh = 0, qt = 0;
+    for (const a of starts) if (a >= 0 && own[a] === fid && st[a] !== gen) { st[a] = gen; q[qt++] = a; }
+    while (qh < qt) {
+      const i = q[qh++], x = i % w;
+      let j;
+      if (x > 0) { j = i - 1; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (x < w - 1) { j = i + 1; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (i >= w) { j = i - w; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (i + w < N) { j = i + w; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+    }
+    return qt;
+  }
+  nextGen() { if (++this.gen > 4e9) { this.stamp.fill(0); this.gen = 1; } return this.gen; }
+  dropIslands(fid) {
+    const f = this.factions[fid];
+    if (!f || f.count <= 0 || f.maxX < 0) return;
+    const w = this.w, own = this.owner, st = this.stamp;
+    const anchors = [];
+    for (const p of this.players) if (p && p.alive && !p.gone && p.fid === fid) anchors.push(this.anchorOf(p));
+    let gen = this.nextGen();
+    if (!anchors.some(a => a >= 0)) {
+      // nobody on this land right now (a crew between lives): keep its biggest piece
+      let best = -1, bestN = 0;
+      for (let y = f.minY; y <= f.maxY; y++) for (let x = f.minX; x <= f.maxX; x++) {
+        const i = y * w + x; if (own[i] !== fid || st[i] === gen) continue;
+        const n = this.floodLand(fid, [i], gen); if (n > bestN) { bestN = n; best = i; }
+      }
+      if (bestN === f.count) return;
+      anchors.length = 0; anchors.push(best); gen = this.nextGen();
+    }
+    if (this.floodLand(fid, anchors, gen) === f.count) return;
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, dropped = 0;
+    for (let y = f.minY; y <= f.maxY; y++) for (let x = f.minX; x <= f.maxX; x++) {
+      const i = y * w + x; if (own[i] !== fid) continue;
+      if (st[i] !== gen) { this.setOwner(i, 0); dropped++; continue; }
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    f.minX = x0; f.minY = y0; f.maxX = x1; f.maxY = y1;
+    if (dropped) this.events.push({ type: 'island', fid, n: dropped });
+  }
+  fillHoles(fid) {
+    const f = this.factions[fid];
+    if (!f || f.count <= 0 || f.maxX < 0) return;
+    const w = this.w, own = this.owner, st = this.stamp, q = this.queue, solid = this.map.solid, storm = this.storm;
+    const minX = Math.max(0, f.minX - 1), minY = Math.max(0, f.minY - 1), maxX = Math.min(w - 1, f.maxX + 1), maxY = Math.min(this.h - 1, f.maxY + 1);
+    const gen = this.nextGen();
+    let qh = 0, qt = 0;
+    const seed = i => { if (own[i] !== fid && st[i] !== gen) { st[i] = gen; q[qt++] = i; } };
+    for (let x = minX; x <= maxX; x++) { seed(minY * w + x); seed(maxY * w + x); }
+    for (let y = minY + 1; y < maxY; y++) { seed(y * w + minX); seed(y * w + maxX); }
+    while (qh < qt) {
+      const i = q[qh++], x = i % w, y = (i - x) / w;
+      let j;
+      if (x > minX) { j = i - 1; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (x < maxX) { j = i + 1; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (y > minY) { j = i - w; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (y < maxY) { j = i + w; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+    }
+    // Inside the ring: blank cells fill; so does anyone else's land there, unless one of its players is
+    // standing in it (or set out from it), since that is their home, not a scrap.
+    const home = new Set();
+    for (const p of this.players) {
+      if (!p || !p.alive || p.fid === fid) continue;
+      const a = this.anchorOf(p);
+      if (a >= 0 && st[a] !== gen) { const ax = a % w, ay = (a - ax) / w; if (ax > minX && ax < maxX && ay > minY && ay < maxY) home.add(own[a]); }
+    }
+    let filled = 0;
+    const lost = new Set();
+    for (let y = minY + 1; y < maxY; y++) for (let x = minX + 1; x < maxX; x++) {
+      const i = y * w + x, o = own[i];
+      if (o === fid || st[i] === gen || solid[i] || storm[i]) continue;
+      if (o) { if (home.has(o)) continue; lost.add(o); }
+      this.setOwner(i, fid); filled++;
+    }
+    if (!filled) return;
+    for (const o of lost) this.splitQ.add(o);
+    // someone of this faction standing in the pocket is now home: close their loop
+    for (const p of this.players) if (p && p.alive && p.outside && p.fid === fid && own[p.cy * w + p.cx] === fid) this.capture(p);
+    // anyone else standing on what just filled is now out on this faction's land
+    for (const q of this.players) {
+      if (!q || !q.alive || q.outside || q.fid === fid) continue;
+      const i = q.cy * w + q.cx;
+      if (own[i] === fid) { q.outside = true; q.trailPts.length = 0; q.trailPts.push(q.x, q.y); q.trailVer++; this.addTrail(q, i); }
+    }
   }
 
   kill(v, killer, cause) {
@@ -1540,9 +1770,10 @@ class World {
       if (!p || p.alive || p.gone || p.respawnT < 0) continue;
       p.respawnT -= dt;
       if (p.respawnT <= 0) {
-        // Live arenas only bring a bot back where there is open ground, so the leader can still reach 100%.
-        let pos = null;
-        if (this.mode.persistent) { pos = this.findSpawn(C.SPAWN_R + p.kit.spawnR, true); if (!pos) { p.respawnT = 2; continue; } }
+        // Nobody comes back inside someone's land: bots wait for open ground, people get room made for them.
+        let pos = this.spawnPos(p);
+        if (!pos && p.human) pos = this.makeRoom(p);
+        if (!pos) { p.respawnT = this.rng.range(1, 2); continue; }
         if (p.isBot && (this.modeId === 'classic' || this.mode.persistent) && this.botFactory) {
           const spec = this.botFactory(this, p);
           if (spec) Object.assign(p, { name: spec.name, color: spec.color, skin: spec.skin, trailFx: spec.trailFx, tier: spec.tier, personality: spec.personality, nemesis: spec.nemesis || null, speedMul: (BOT_TIERS[spec.tier] || BOT_TIERS.pro).speed, title: spec.title || '' });
@@ -1554,6 +1785,7 @@ class World {
         this.spawn(p, pos);
       }
     }
+    this.tidyLand();
     // stats
     if (this.tick % 15 === 0) {
       const rk = this.ranking();
@@ -2287,8 +2519,8 @@ const SkinArt = {
     return c;
   },
   // `unit` = how many drawing units one CSS pixel is (1 in menus, 1/zoom in the world)
-  drawHead(g, s, x, y, r, ang, t, unit = 1) {
-    const px = Math.max(16, Math.min(128, Math.ceil(r * 2 / unit * (window.devicePixelRatio || 1))));
+  drawHead(g, s, x, y, r, ang, t, unit = 1, maxPx = 128) {
+    const px = Math.max(16, Math.min(maxPx, Math.ceil(r * 2 / unit * (window.devicePixelRatio || 1))));
     // shadow
     g.fillStyle = 'rgba(20,10,38,0.28)';
     g.beginPath(); g.ellipse(x, y + r * 0.32, r * 1.02, r * 0.95, 0, 0, TAU); g.fill();
@@ -2994,6 +3226,12 @@ const Sound = {
     }
     if (pct > 1.2) { this.thump(t, 120, 48, 0.35, 0.22, this.sfx); this.bell(this.note(tn[0] + 12), t + steps * 0.055, 0.05, this.sfx, 0, 1.6); }
   },
+  nibble() { // a few cells nipped off an edge: one soft, short note
+    if (!this.ok()) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._nib || 0) < 0.12) return; this._nib = now;
+    this.pluck(this.note(this.tones(1)[0]), now + 0.005, 0.06, this.sfx, 0);
+  },
   kill() { // you cut someone: a crisp snip and a bright two-note answer
     if (!this.ok()) return;
     const t = this.ctx.currentTime + 0.005, tn = this.tones(2);
@@ -3233,10 +3471,10 @@ const Contour = {
     }
     return loops;
   },
-  // Smooth outline of one faction's land: sample ownership twice per cell, blur it (about 0.7 cells) and
-  // trace the 0.5 level. Stair-stepped diagonals become clean curves and corners round off, while straight
-  // borders stay where they are. Where two factions touch, their blurred fields add up to 1, so both
-  // outlines land on exactly the same line: no gaps or overlaps between neighbours.
+  // Outline of one faction's land: sample ownership twice per cell, blur it lightly (about half a cell) and
+  // trace the 0.5 level; smooth() then turns that into straight runs and round corners. The blur stays light
+  // so a strip one cell wide still shows as one piece (a heavier blur dips it under 0.5 and it vanishes or
+  // breaks up). Where two factions touch, their fields add up to 1, so both outlines land on the same line.
   blob(own, w, f, x0, y0, x1, y1) {
     const P = 3, K = 2, bx = x0 - P, by = y0 - P;
     const W = (x1 - x0 + 1 + 2 * P) * K, H = (y1 - y0 + 1 + 2 * P) * K, n = W * H;
@@ -3248,7 +3486,7 @@ const Contour = {
       for (let cx = x0; cx <= x1; cx++) if (own[row + cx] === f) { const i = sy * W + (cx - bx) * K; a[i] = a[i + 1] = a[i + W] = a[i + W + 1] = 1; }
     }
     // two passes of a 1-4-6-4-1 binomial along each axis (the padding keeps the taps inside the box)
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 1; pass++) {
       for (let y = 0; y < H; y++) {
         const r = y * W;
         b[r] = b[r + 1] = b[r + W - 2] = b[r + W - 1] = 0;
@@ -3264,48 +3502,54 @@ const Contour = {
     for (const l of loops) for (let i = 0; i < l.length; i += 2) { l[i] += bx; l[i + 1] += by; }
     return loops;
   },
+  // Smooth a closed outline by distance along it: resample every `step` cells, then a Gaussian of `sig` cells
+  // on x and y. Bumps a few cells long (the stair steps cells leave on slopes) flatten into straight runs and
+  // corners turn into round curves, while anything wider than a few sigma keeps its shape. It only looks at
+  // the outline near each point, so two neighbours tracing the same border get the same smooth line, except
+  // within a few cells of where their border ends. A second pass on the change undoes most of the shrink.
+  smooth(l, sig = 1.6, step = 0.25) {
+    const n0 = l.length / 2;
+    if (n0 < 4) return l;
+    // perimeter, and resample at an even spacing
+    let L = 0;
+    for (let i = 0; i < n0; i++) { const j = (i + 1) % n0; L += Math.hypot(l[j * 2] - l[i * 2], l[j * 2 + 1] - l[i * 2 + 1]); }
+    const m = Math.max(8, Math.round(L / step)), ds = L / m;
+    const X = new Float32Array(m), Y = new Float32Array(m);
+    let seg = 0, segLen = Math.hypot(l[2] - l[0], l[3] - l[1]), acc = 0;
+    for (let k = 0; k < m; k++) {
+      const d = k * ds;
+      while (acc + segLen < d && seg < n0 - 1) { acc += segLen; seg++; const j = (seg + 1) % n0; segLen = Math.hypot(l[j * 2] - l[seg * 2], l[j * 2 + 1] - l[seg * 2 + 1]); }
+      const j = (seg + 1) % n0, t = segLen > 1e-9 ? (d - acc) / segLen : 0;
+      X[k] = l[seg * 2] + (l[j * 2] - l[seg * 2]) * t; Y[k] = l[seg * 2 + 1] + (l[j * 2 + 1] - l[seg * 2 + 1]) * t;
+    }
+    // small loops get a smaller sigma so they do not shrink to a dot
+    const s = Math.min(sig, L / 14) / ds;
+    if (s < 0.6) return l;
+    const r = Math.min(Math.ceil(s * 3), (m >> 1) - 1), ker = new Float32Array(r * 2 + 1);
+    let ks = 0; for (let i = -r; i <= r; i++) ks += ker[i + r] = Math.exp(-(i * i) / (2 * s * s));
+    for (let i = 0; i < ker.length; i++) ker[i] /= ks;
+    const conv = (A, B) => { for (let k = 0; k < m; k++) { let v = 0; for (let i = -r; i <= r; i++) v += A[(k + i + m) % m] * ker[i + r]; B[k] = v; } };
+    const SX = new Float32Array(m), SY = new Float32Array(m), DX = new Float32Array(m), DY = new Float32Array(m);
+    conv(X, SX); conv(Y, SY);
+    // put back the part of the change that is broad (the shrink), keep the removal of the bumps
+    for (let k = 0; k < m; k++) { DX[k] = X[k] - SX[k]; DY[k] = Y[k] - SY[k]; }
+    conv(DX, X); conv(DY, Y);
+    const out = new Array(m * 2);
+    for (let k = 0; k < m; k++) { out[k * 2] = SX[k] + X[k]; out[k * 2 + 1] = SY[k] + Y[k]; }
+    return out;
+  },
   area(l) { let a = 0; for (let i = 0, n = l.length; i < n; i += 2) { const j = (i + 2) % n; a += l[i] * l[j + 1] - l[j] * l[i + 1]; } return a / 2; },
   raw(loops) {
     const path = new Path2D();
     for (const l of loops) { path.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]); path.closePath(); }
     return path;
   },
-  chaikin(p, iters) {
-    for (let it = 0; it < iters; it++) {
-      const n = p.length / 2, q = new Array(p.length * 2);
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n, ax = p[i * 2], ay = p[i * 2 + 1], bx = p[j * 2], by = p[j * 2 + 1];
-        q[i * 4] = ax * 0.75 + bx * 0.25; q[i * 4 + 1] = ay * 0.75 + by * 0.25;
-        q[i * 4 + 2] = ax * 0.25 + bx * 0.75; q[i * 4 + 3] = ay * 0.25 + by * 0.75;
-      }
-      p = q;
-    }
-    return p;
-  },
-  // Round a traced loop: merge straight runs, keep corner cuts within `rad` cells of each corner so long
-  // walls stay straight, then smooth. The curve stays within about half a cell of the real cell edge.
-  round(p, rad) {
-    const n = p.length / 2, keep = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i + n - 1) % n, b = (i + 1) % n;
-      const cr = (p[i * 2] - p[a * 2]) * (p[b * 2 + 1] - p[i * 2 + 1]) - (p[i * 2 + 1] - p[a * 2 + 1]) * (p[b * 2] - p[i * 2]);
-      if (Math.abs(cr) > 1e-9) keep.push(p[i * 2], p[i * 2 + 1]);
-    }
-    if (keep.length < 6) return p;
-    const m = keep.length / 2, out = [];
-    for (let i = 0; i < m; i++) {
-      const j = (i + 1) % m, ax = keep[i * 2], ay = keep[i * 2 + 1], bx = keep[j * 2], by = keep[j * 2 + 1];
-      const L = Math.hypot(bx - ax, by - ay);
-      out.push(ax, ay);
-      if (L > 2 * rad) { const k = rad / L; out.push(ax + (bx - ax) * k, ay + (by - ay) * k, bx - (bx - ax) * k, by - (by - ay) * k); }
-      else if (L > rad) out.push((ax + bx) / 2, (ay + by) / 2);
-    }
-    return out;
-  },
-  path(loops, iters = 3, rad = 1.9) {
+  // Cell-traced shapes (floor patches, blocky walls): the same smoothing as territory, so slopes run straight
+  // and corners turn round instead of stepping. `sig` is how far the rounding reaches, in cells.
+  path(loops, sig = 1.4) {
     const path = new Path2D();
     for (let l of loops) {
-      l = this.chaikin(rad > 0 ? this.round(l, rad) : l, iters);
+      l = this.smooth(l, sig);
       path.moveTo(l[0], l[1]);
       for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
       path.closePath();
@@ -3422,18 +3666,21 @@ class Renderer {
       // are holes in it (pillars, maze walls, a donut's middle) and are drawn as raised walls.
       const loops = Contour.iso(m.field, m.fw, m.fh, Maps.FK, 0);
       let big = 0; for (const l of loops) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big)) big = a; }
-      const outer = loops.filter(l => Contour.area(l) * big > 0), inner = loops.filter(l => Contour.area(l) * big <= 0 && Math.abs(Contour.area(l)) > 0.3);
+      // The field still carries a faint cell staircase, so the rim gets the same smoothing as territory
+      // (walls a lighter one: heads slide along the field itself, and the drawing should stay close to it).
+      const outer = loops.filter(l => Contour.area(l) * big > 0).map(l => Contour.smooth(l, 1.6));
+      const inner = loops.filter(l => Contour.area(l) * big <= 0 && Math.abs(Contour.area(l)) > 0.3).map(l => Contour.smooth(l, 0.9));
       F.land = Contour.raw(outer);
       F.softWalls = inner.length ? Contour.raw(inner) : null;
       // territory may round over the edge a touch, never further
       const lip = Contour.iso(m.field, m.fw, m.fh, Maps.FK, -0.32);
       let big2 = 0; for (const l of lip) { const a = Contour.area(l); if (Math.abs(a) > Math.abs(big2)) big2 = a; }
-      F.clip = Contour.raw(lip.filter(l => Contour.area(l) * big2 > 0));
-    } else F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 3, 2.2);
+      F.clip = Contour.raw(lip.filter(l => Contour.area(l) * big2 > 0).map(l => Contour.smooth(l, 1.6)));
+    } else F.land = Contour.path(Contour.trace(w, h, i => !vd[i], 0, 0, w - 1, h - 1), 2);
     const ice = Contour.trace(w, h, i => m.floor[i] === FLOOR_ICE, 0, 0, w - 1, h - 1);
-    F.ice = ice.length ? Contour.path(ice, 2) : null;
+    F.ice = ice.length ? Contour.path(ice) : null;
     const mud = Contour.trace(w, h, i => m.floor[i] === FLOOR_MUD, 0, 0, w - 1, h - 1);
-    F.mud = mud.length ? Contour.path(mud, 2) : null;
+    F.mud = mud.length ? Contour.path(mud) : null;
     F.dots = [];
     if (F.mud) { const r = new RNG(m.def.seed); for (let k = 0; k < w * h / 40; k++) { const x = r.next() * w, y = r.next() * h, rad = r.range(0.25, 0.6); if (m.floor[(y | 0) * w + (x | 0)] === FLOOR_MUD) F.dots.push(x, y, rad); } }
     // floor details: small theme marks (tufts, cracks, sprinkles...) in chunks, so only what is on screen is drawn
@@ -3455,7 +3702,7 @@ class Renderer {
     if (m.field) F.walls = F.softWalls;
     else {
       const wallLoops = Contour.trace(w, h, i => m.solid[i] === SOLID_WALL && !vd[i], 0, 0, w - 1, h - 1);
-      F.walls = wallLoops.length ? Contour.path(wallLoops, 2) : null;
+      F.walls = wallLoops.length ? Contour.path(wallLoops, 1.1) : null;
     }
     F.c = {
       side: shade(th.floorB, th.dark ? -0.35 : -0.28), side2: shade(th.floorB, th.dark ? -0.2 : -0.14),
@@ -3568,7 +3815,7 @@ class Renderer {
     const own = world.owner;
     const loops = Contour.blob(own, world.w, f, fa.minX, fa.minY, fa.maxX, fa.maxY), path = new Path2D();
     for (let l of loops) {
-      l = Contour.chaikin(l, 2); // the iso line has a point every half cell; this takes the last edge off it
+      l = Contour.smooth(l, 1.6); // stair steps become straight runs, corners round curves
       path.moveTo(l[0], l[1]);
       for (let i = 2; i < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
       path.closePath();
@@ -3583,7 +3830,10 @@ class Renderer {
         case 'capture': {
           const p = world.players[e.pid - 1]; if (!p) break;
           const pct = e.n / world.claimable * 100;
-          if (e.pid === meId) {
+          if (e.pid === meId && e.small) { // nipping a few cells off an edge: a quiet sparkle, no fanfare
+            this.fx.burst(p.x, p.y, shade(p.color, 0.3), 5, 3, 'square', 0.14, 0.4);
+            if (audio) audio.nibble();
+          } else if (e.pid === meId) {
             this.fx.popup(e.x, e.y, '+' + pct.toFixed(pct < 1 ? 2 : 1) + '%', '#fff', pct > 2);
             if (e.combo > 1) this.fx.popup(e.x, e.y + 1.4, 'x' + e.combo + ' combo', '#ffc83d', true);
             this.cam.shake = Math.min(1, this.cam.shake + clamp(pct / 6, 0.08, 0.5));
@@ -3592,6 +3842,10 @@ class Renderer {
           } else if (me && dist2(e.x, e.y, me.x, me.y) < 900) {
             this.fx.burst(p.x, p.y, shade(p.color, 0.3), 8, 5, 'square', 0.18, 0.5);
           }
+          break;
+        }
+        case 'island': {
+          if (me && me.alive && e.fid === me.fid) this.fx.popup(me.x, me.y - 1.6, 'Cut off: -' + (e.n / world.claimable * 100).toFixed(1) + '%', '#ff8a9a', true);
           break;
         }
         case 'gold': {
@@ -5614,6 +5868,162 @@ function deathPreview(id, px = 64) {
 }
 function rarityDot(r) { return h('i', { class: 'rar', style: { background: RARITY[r].color } }); }
 
+// ---------- skin showcase stage ----------
+// One skin on a little patch of its own land, looping a figure-eight with its trail. It draws in game
+// units (1 = one cell) so the real trail styles and trail particles from the renderer are reused as-is.
+const STAGE_MOTES = { common: 0, rare: 6, epic: 10, legendary: 14, mythic: 20 };
+class SkinStage {
+  constructor(canvas) {
+    this.c = canvas; this.g = canvas.getContext('2d');
+    this.fx = new Particles(); this.t = 0; this.quality = 'high';
+    this.skin = null; this.trail = 'none'; this.pop = 1; this.raf = 0; this.last = 0; this.w = 0; this.h = 0;
+    const st = Progress.S.settings || {};
+    this.still = !!st.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.motes = Array.from({ length: 20 }, (_, i) => ({ x: Math.random(), y: Math.random(), s: 0.04 + Math.random() * 0.08, v: 0.15 + Math.random() * 0.35, ph: i * 1.7 }));
+    this.loop = this.loop.bind(this);
+  }
+  set(s, trail) {
+    const changed = !this.skin || this.skin.id !== s.id;
+    this.skin = s; this.trail = trail || 'none';
+    if (changed && this.w) {
+      this.pop = 0; this.fx.list.length = 0;
+      const [x, y] = this.pos(this.th());
+      this.fx.burst(x, y, RARITY[s.rarity].color, 10 + RARITY_ORDER.indexOf(s.rarity) * 5, 4.5, 'star', 0.13, 0.7);
+    }
+  }
+  start() { if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); } }
+  stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+  loop(now) {
+    this.raf = 0;
+    if (!this.c.isConnected) return; // the page changed: stop for good
+    this.frame(Math.min(0.05, Math.max(0, (now - this.last) / 1000)));
+    this.last = now;
+    this.raf = requestAnimationFrame(this.loop);
+  }
+  th() { return this.still ? 2.2 : this.t * 0.95; }
+  pos(th) { return [this.A * Math.sin(th), this.B * Math.sin(2 * th) * 0.5 - 0.5]; } // loops out over the floor, above home
+  frame(dt) {
+    const c = this.c, g = this.g, s = this.skin; if (!s) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = c.clientWidth, ch = c.clientHeight;
+    if (!cw || !ch) return;
+    if (cw !== this.w || ch !== this.h || c.width !== Math.round(cw * dpr)) { this.w = cw; this.h = ch; c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
+    this.t += this.still ? 0 : dt; this.pop = Math.min(1, this.pop + dt / 0.38);
+    const k = ch / 4.7, W = cw / k, H = ch / k, t = this.t, rar = RARITY[s.rarity], ri = RARITY_ORDER.indexOf(s.rarity);
+    this.A = Math.max(1.2, Math.min(2.7, W / 2 - 1.95)); this.B = 1.3; // keep clear of the arrow buttons
+    g.setTransform(dpr * k, 0, 0, dpr * k, dpr * cw / 2, dpr * ch / 2);
+    // floor: soft checker with a glow in the rarity colour
+    g.fillStyle = '#eef1ff'; g.fillRect(-W / 2, -H / 2, W, H);
+    g.fillStyle = '#e3e8ff';
+    for (let y = Math.floor(-H / 2); y < H / 2; y++) for (let x = Math.floor(-W / 2); x < W / 2; x++) if ((x + y) & 1) g.fillRect(x, y, 1, 1);
+    const glow = g.createRadialGradient(0, 0, 0.5, 0, 0, W * 0.6); glow.addColorStop(0, rgba(rar.color, 0.08 + ri * 0.05)); glow.addColorStop(1, rgba(rar.color, 0));
+    g.fillStyle = glow; g.fillRect(-W / 2, -H / 2, W, H);
+    // background motes drift up, more of them for rarer skins
+    const nm = STAGE_MOTES[s.rarity] || 0;
+    for (let i = 0; i < nm; i++) {
+      const m = this.motes[i], y = ((m.y - t * m.v * 0.12) % 1 + 1) % 1, x = m.x + Math.sin(t * 0.8 + m.ph) * 0.02;
+      g.globalAlpha = 0.25 + 0.35 * Math.sin(t * 2 + m.ph) ** 2;
+      g.fillStyle = i % 3 ? rar.color : '#ffffff';
+      if (ri >= 3 && i % 4 === 0) SkinArt.star(g, (x - 0.5) * W, (y - 0.5) * H, m.s * 2.2, m.s * 0.9, 4);
+      else { g.beginPath(); g.arc((x - 0.5) * W, (y - 0.5) * H, m.s, 0, TAU); g.fill(); }
+    }
+    g.globalAlpha = 1;
+    // home: a patch of land in the skin's own territory style along the bottom
+    const col = skinColor(s);
+    const land = new Path2D(); land.ellipse(0, 1.5, this.A + 1.6, 1.05, 0, 0, TAU);
+    g.save(); g.translate(0, 0.42); g.fillStyle = shade(col, -0.42); g.fill(land); g.restore();
+    g.fillStyle = col; g.fill(land);
+    const pat = g.createPattern(SkinArt.tile(s), 'repeat'), turf = s.sig && SkinArt.TURF[s.sig.turf];
+    if (pat && pat.setTransform) {
+      const dx = turf ? (t * turf.drift[0]) % 4 : 0, dy = turf ? (t * turf.drift[1]) % 4 : 0;
+      pat.setTransform(new DOMMatrix([4 / 48, 0, 0, 4 / 48, dx, dy]));
+      g.fillStyle = pat; if (turf && turf.pulse) g.globalAlpha = 0.55 + 0.45 * Math.sin(t * 2.4);
+      g.fill(land); g.globalAlpha = 1;
+    }
+    g.lineWidth = 2 / k; g.strokeStyle = s.sig ? shade(s.b, -0.2) : shade(col, -0.55); g.stroke(land);
+    // the trail: the last stretch of the loop, in the real trail style
+    const th = this.th(), [hx, hy] = this.pos(th), [nx, ny] = this.pos(th + 0.01), ang = Math.atan2(ny - hy, nx - hx);
+    const L = (TRAIL[this.trail] || {}).line;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i <= 44; i++) { const [x, y] = this.pos(th - 2.3 + i * 2.3 / 44); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.lineWidth = C.TRAIL_W; g.strokeStyle = rgba(shade(col, -0.5), 0.55);
+    g.save(); g.translate(0, 0.16); g.stroke(); g.restore();
+    if (L) Renderer.prototype.sigLine.call(this, g, null, L, 0.92);
+    else { g.strokeStyle = this.trail === 'rainbow' ? hslHex(t * 140, 90, 62) : shade(col, 0.28); g.globalAlpha = 0.92; g.stroke(); }
+    g.globalAlpha = 1;
+    // aura behind the head: brighter and busier with rarity
+    const r = 0.86, pop = this.pop < 1 ? 1 + Math.sin(this.pop * Math.PI) * 0.35 - (1 - this.pop) * 0.4 : 1;
+    if (ri >= 1) {
+      const ag = g.createRadialGradient(hx, hy, r * 0.6, hx, hy, r * (2 + ri * 0.25)); ag.addColorStop(0, rgba(rar.color, 0.45 + 0.1 * Math.sin(t * 3))); ag.addColorStop(1, rgba(rar.color, 0));
+      g.fillStyle = ag; g.beginPath(); g.arc(hx, hy, r * (2 + ri * 0.25), 0, TAU); g.fill();
+    }
+    if (ri >= 3) {
+      const n = 12, R = r * 2.7;
+      for (let i = 0; i < n; i++) {
+        const a = t * 0.5 + i / n * TAU, w = 0.11;
+        g.fillStyle = ri === 4 ? rgba(hslHex(t * 60 + i * 30, 90, 70), 0.3) : rgba('#ffe08a', 0.3);
+        g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + Math.cos(a - w) * R, hy + Math.sin(a - w) * R); g.lineTo(hx + Math.cos(a + w) * R, hy + Math.sin(a + w) * R); g.fill();
+      }
+    }
+    if (ri === 2 || ri === 4) {
+      for (let i = 0; i < 5; i++) {
+        const a = t * 1.6 + i / 5 * TAU, R = r * 1.55;
+        g.fillStyle = ri === 4 ? hslHex(t * 90 + i * 72, 90, 72) : '#e2c4ff';
+        g.beginPath(); g.arc(hx + Math.cos(a) * R, hy + Math.sin(a) * R * 0.75, 0.09 + 0.03 * Math.sin(t * 5 + i), 0, TAU); g.fill();
+      }
+    }
+    if (ri === 4) { g.strokeStyle = rgba(hslHex(t * 120, 90, 75), 0.7); g.lineWidth = 0.06; g.beginPath(); g.arc(hx, hy, r * (1.25 + 0.15 * Math.sin(t * 4)), 0, TAU); g.stroke(); }
+    // trail particles come from the game's own emitter; a few rarity sparkles on top
+    if (!this.still) {
+      const tp = this.tp || (this.tp = { _tfx: 0 });
+      tp.trailFx = this.trail; tp.angle = ang; tp.color = col;
+      if (this.trail && this.trail !== 'none') Renderer.prototype.trailParticles.call(this, tp, hx, hy, dt);
+      this.spark = (this.spark || 0) + dt;
+      while (this.spark > 0.05) {
+        this.spark -= 0.05;
+        if (ri >= 2 && Math.random() < 0.12 * ri) { const a = Math.random() * TAU; this.fx.add({ x: hx + Math.cos(a) * r * 1.3, y: hy + Math.sin(a) * r * 1.3, type: 'star', color: ri === 4 ? hslHex(Math.random() * 360, 90, 75) : '#ffffff', size: 0.09, life: 0.6, max: 0.6, vy: -0.6 }); }
+      }
+      this.fx.step(dt);
+    }
+    this.fx.draw(g, k);
+    // the head itself, with a pop when the selection changes
+    const bob = this.still ? 0 : Math.sin(t * 6) * 0.03;
+    SkinArt.drawHead(g, s, hx, hy + bob, r * pop, ang, t, 1 / k, 256);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+}
+
+// How a skin is unlocked, for the showcase: a headline, the details, progress toward it, and what can be done now.
+const ACH_PROGRESS = {
+  'combo-8': st => [st.bestCombo, 8, ''], domination: st => [st.dominations, 1, ''], 'cut-100': st => [st.kills, 100, ''],
+  'pct-50': st => [Math.floor(st.bestPct * 100), 50, '%'], 'life-300': st => [Math.floor(st.longestLife), 300, 's'],
+  'nem-3': st => [st.nemesisKills, 3, ''], 'games-200': st => [st.games, 200, ''], 'stars-30': st => [st.conquestStars, 30, ''],
+  'duel-5': st => [st.duelWins, 5, ''], 'mp-25': st => [st.mp, 25, ''],
+};
+function skinUnlock(s, shop) {
+  const S = Progress.S, own = S.owned.skins.includes(s.id);
+  if (s.sig) {
+    const a = ACHIEVEMENTS.find(q => q.sig === s.sig), p = a && ACH_PROGRESS[a.id] ? ACH_PROGRESS[a.id](S.stats) : null;
+    return { own, kind: 'ach', icon: 'trophy', head: `Achievement: ${a ? a.name : s.name}`, how: a ? a.desc : s.earned, prog: p,
+      note: `Signature set: comes with the ${TRAIL[s.sig.trail].name} trail and its own land style. Bots never wear it.` };
+  }
+  const reg = REGIONS.find(r => r.boss.reward === s.id);
+  if (reg) {
+    let done = 0; for (let i = 0; i < NODES_PER_REGION; i++) if ((S.conquest.stars[reg.id + '-' + i] || 0) > 0) done++;
+    return { own, kind: 'boss', icon: 'flag', head: `Beat ${reg.boss.name}`, how: `The boss of ${reg.name} in Conquest. Stages cleared:`, prog: [done, NODES_PER_REGION, ''] };
+  }
+  if (s.id === 's-season-a' || s.id === 's-season-b') {
+    const goal = s.id === 's-season-a' ? 20 : 40, tier = Math.floor(S.season.xp / SEASON_XP);
+    return { own, kind: 'season', icon: 'star', head: `Season track, tier ${goal}`, how: tier >= goal ? 'Reached. Claim it on the season track in Quests.' : 'Play to earn season XP, then claim it in Quests. Tier:', prog: [Math.min(tier, goal), goal, ''] };
+  }
+  if (s.id === 's-ascend') return { own, kind: 'ascend', icon: 'crown', head: 'Ascend once', how: `Reach level ${MAX_LEVEL}, then Ascend from your profile. Level:`, prog: [S.asc > 0 ? MAX_LEVEL : S.level, MAX_LEVEL, ''] };
+  const cost = RARITY[s.rarity].craft, deal = shop.find(i => i.kind === 'skin' && i.item.id === s.id && !i.owned);
+  return { own, kind: 'loot', icon: deal ? 'bag' : 'capsule', cost, deal,
+    head: deal ? 'In today\'s shop' : 'Capsules and the daily shop',
+    how: deal ? 'Buy it today, or craft it with shards.' : 'Drops from capsules and the daily shop. Or craft it with shards:',
+    prog: deal ? null : [Math.min(S.shards, cost), cost, ''] };
+}
+
 const UI = {
   sel: { mode: 'arena', mapIdx: 0, kind: 'map', lab: { shape: 'circle', theme: 'glacier', hazard: 'ice' } },
   tab: 'play',
@@ -5842,12 +6252,7 @@ const UI = {
     const seg = h('div', { class: 'seg' }, [['skins', 'Skins'], ['trails', 'Trails'], ['deaths', 'Pops'], ['titles', 'Titles'], ['loadout', 'Loadout']].map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(T === k), onclick: () => { this.lockerTab = k; this.locker(); } }, l)));
     let body;
     if (T === 'skins') {
-      const list = SKINS.filter(s => !s.sig).sort((a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity));
-      const tile = s => this.itemTile('skin', s, SkinArt.preview(s, 60), S.owned.skins.includes(s.id), S.eq.skin === s.id);
-      body = h('div', { class: 'col', style: { gap: '10px', padding: 0 } },
-        h('h3', { class: 'h3' }, 'Signature sets'), h('p', { class: 'lead' }, 'Earned through achievements only. Each comes with its own trail and territory style, and bots never wear them.'),
-        h('div', { class: 'grid' }, SKINS.filter(s => s.sig).map(tile)),
-        h('h3', { class: 'h3' }, 'Skins'), h('div', { class: 'grid' }, list.map(tile)));
+      body = this.skinShowcase();
     } else if (T === 'trails') {
       const col = skinColor(SKIN[S.eq.skin] || SKIN['c-3']);
       const tile = t => this.itemTile('trail', t, trailPreview(t.id, col, 60), S.owned.trails.includes(t.id), S.eq.trail === t.id);
@@ -5863,7 +6268,102 @@ const UI = {
           own ? icon(on ? 'check' : 'trophy') : icon('lock'), h('div', { class: 'grow' }, h('div', { class: 't1' }, t.name), h('div', { class: 't2' }, own ? (on ? 'Showing on your profile' : 'Tap to wear') : t.how)));
       }));
     } else body = this.loadout();
-    this.page('Locker', [seg, h('div', { class: 'card' }, SkinArt.preview(SKIN[S.eq.skin] || SKIN['c-3'], 54), h('div', { class: 'grow' }, h('div', { class: 't1' }, (SKIN[S.eq.skin] || SKIN['c-3']).name), h('div', { class: 't2' }, `${TRAIL[S.eq.trail].name} trail, ${DEATH[S.eq.death].name} pop`)), h('span', { class: 'pill' }, icon('shard'), fmtNum(S.shards))), body]);
+    this.page('Locker', [seg, T === 'skins' ? null : h('div', { class: 'card' }, SkinArt.preview(SKIN[S.eq.skin] || SKIN['c-3'], 54), h('div', { class: 'grow' }, h('div', { class: 't1' }, (SKIN[S.eq.skin] || SKIN['c-3']).name), h('div', { class: 't2' }, `${TRAIL[S.eq.trail].name} trail, ${DEATH[S.eq.death].name} pop`)), h('span', { class: 'pill' }, icon('shard'), fmtNum(S.shards))), body]);
+  },
+  // Locker > Skins: a swipeable strip of every skin. The one in the middle plays on the stage above,
+  // with how to unlock it, progress toward that, and a button to equip, buy or craft it.
+  skinShowcase() {
+    const S = Progress.S, owns = s => S.owned.skins.includes(s.id);
+    const groups = [['common', 'Common'], ['rare', 'Rare'], ['epic', 'Epic'], ['legendary', 'Legendary'], ['mythic', 'Mythic'], ['earned', 'Earned'], ['sig', 'Signature']];
+    const groupOf = s => s.sig ? 'sig' : s.earned ? 'earned' : s.rarity;
+    const list = groups.flatMap(([gk]) => SKINS.filter(s => groupOf(s) === gk));
+    const shop = Progress.shopToday();
+    const cv = h('canvas', { 'aria-hidden': 'true' }), stage = this.scStage = new SkinStage(cv);
+    const rarTag = h('div', { class: 'sc-rar' }), lockTag = h('div', { class: 'sc-lock' }, icon('lock'), 'Locked');
+    let cur = -1, rafId = 0, ready = false;
+    const go = (i, smooth = true) => {
+      i = clamp(i, 0, list.length - 1);
+      const c = cards[i];
+      strip.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - strip.clientWidth / 2, behavior: smooth && !stage.still ? 'smooth' : 'auto' });
+      if (!smooth) update();
+    };
+    const stageEl = h('div', { class: 'sc-stage' }, cv, rarTag, lockTag,
+      h('button', { class: 'sc-nav sc-nav--l', 'aria-label': 'Previous skin', onclick: () => go(cur - 1) }, icon('back')),
+      h('button', { class: 'sc-nav sc-nav--r', 'aria-label': 'Next skin', onclick: () => go(cur + 1) }, icon('next')));
+    // swipe the stage itself too
+    let sx = 0, sy = 0, down = false;
+    stageEl.addEventListener('pointerdown', e => { down = true; sx = e.clientX; sy = e.clientY; });
+    stageEl.addEventListener('pointerup', e => {
+      if (!down) return; down = false;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.3) go(cur + (dx < 0 ? 1 : -1));
+    });
+    stageEl.addEventListener('pointercancel', () => { down = false; });
+    const chips = groups.map(([gk, label]) => {
+      const items = list.filter(s => groupOf(s) === gk);
+      return h('button', { class: 'chip', 'data-g': gk, onclick: () => go(list.indexOf(items[0])) }, `${label} ${items.filter(owns).length}/${items.length}`);
+    });
+    const cards = list.map((s, i) => {
+      const own = owns(s), on = S.eq.skin === s.id;
+      return h('button', { class: 'sc-card' + (own ? '' : ' is-locked'), role: 'option', 'aria-label': `${s.name}, ${RARITY[s.rarity].name}${own ? (on ? ', equipped' : '') : ', locked'}`,
+        onclick: () => { if (i !== cur) go(i); else if (own) equip(s); } },
+        h('i', { class: 'sc-bar', style: { background: RARITY[s.rarity].color } }), SkinArt.preview(s, 50), h('span', { class: 'nm' }, s.name),
+        own ? (on ? h('span', { class: 'sc-badge' }, icon('check')) : null) : h('span', { class: 'sc-padlock' }, icon('lock')));
+    });
+    const strip = h('div', { class: 'sc-strip', role: 'listbox', 'aria-label': 'Skins' }, cards);
+    const info = h('div', { class: 'card sc-info' });
+    const refresh = id => { this.scSkin = id; this.locker(); };
+    const equip = s => { S.eq.skin = s.id; Progress.save(); Sound.tick(); Haptics.buzz(12); this.toast(`${s.name} equipped`, 'sun', 'check'); refresh(s.id); };
+    const showInfo = () => {
+      const s = list[cur], u = skinUnlock(s, shop), on = S.eq.skin === s.id, rar = RARITY[s.rarity];
+      rarTag.textContent = rar.name; rarTag.style.background = rar.color;
+      stageEl.classList.toggle('is-locked', !u.own); lockTag.hidden = u.own;
+      chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.g === groupOf(s))));
+      cards.forEach((c, i) => c.classList.toggle('is-center', i === cur));
+      let how;
+      if (u.own) how = h('div', { class: 'sc-how' }, h('span', { class: 'sc-ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 't1' }, on ? 'Equipped' : 'Unlocked'), h('div', { class: 't2' }, s.sig ? u.note : on ? 'This is the skin you play as.' : 'Yours to wear. Tap Equip, or tap the card in the middle.')));
+      else {
+        const [n, goal, unit] = u.prog || [0, 1, ''];
+        how = h('div', { class: 'sc-how' }, icon(u.icon, 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, u.head), h('div', { class: 't2' }, u.how),
+          u.prog ? [h('div', { class: 'bar bar--sun' }, h('i', { style: { width: clamp(n / goal * 100, 0, 100) + '%' } })), h('div', { class: 'sc-num' }, `${fmtNum(n)}${unit} / ${fmtNum(goal)}${unit}`)] : null));
+      }
+      let act = null;
+      if (u.own) act = h('button', { class: 'btn btn--sun btn--wide', disabled: on, onclick: () => equip(s) }, icon('check'), on ? 'Equipped' : 'Equip');
+      else if (u.deal) {
+        const p = u.deal.price, cost = p.gems ? `${fmtNum(p.gems)} gems` : `${fmtNum(p.coins)} coins`, can = p.gems ? S.gems >= p.gems : S.coins >= p.coins;
+        act = h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', style: { flex: 1 }, disabled: !can, onclick: () => { if (Progress.buyShop(u.deal)) { Sound.reveal(s.rarity); this.toast(`${s.name} is yours`, 'sun', 'check'); refresh(s.id); } } }, icon(p.gems ? 'gem' : 'coin'), `Buy for ${cost}`),
+          h('button', { class: 'btn', disabled: S.shards < u.cost, onclick: () => craft(s) }, icon('shard'), fmtNum(u.cost)));
+      } else if (u.kind === 'loot') act = h('button', { class: 'btn btn--wide', disabled: S.shards < u.cost, onclick: () => craft(s) }, icon('shard'), `Craft for ${fmtNum(u.cost)} shards`);
+      info.replaceChildren(...[h('div', { class: 'sc-top' }, h('div', { class: 'sc-name' }, s.name), h('div', { class: 'sc-count' }, `${cur + 1} of ${list.length}`)),
+        how, !u.own && u.note ? h('p', { class: 'sc-note' }, u.note) : null, act].filter(Boolean));
+      stage.set(s, s.sig ? s.sig.trail : S.eq.trail);
+    };
+    const craft = s => { if (Progress.craft('skin', s.id)) { Sound.reveal(s.rarity); this.toast(`Crafted ${s.name}`, 'sun', 'check'); refresh(s.id); } };
+    // scale cards by their distance from the middle; whichever is closest is the one on stage
+    const update = () => {
+      rafId = 0;
+      const mid = strip.scrollLeft + strip.clientWidth / 2;
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i], d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid), n = Math.min(1.6, d / (c.offsetWidth + 10));
+        if (d < bd) { bd = d; best = i; }
+        c.style.transform = `scale(${(1.14 - n * 0.2).toFixed(3)})`; c.style.opacity = (1 - n * 0.28).toFixed(2);
+      }
+      if (best !== cur) { cur = best; this.scSkin = list[cur].id; showInfo(); if (ready) Sound.tick(); }
+    };
+    strip.addEventListener('scroll', () => { if (!rafId) rafId = requestAnimationFrame(update); }, { passive: true });
+    const onKey = e => {
+      if (!strip.isConnected) { document.removeEventListener('keydown', onKey); return; }
+      if (!this.modalEl.hidden || (e.target && e.target.closest && e.target.closest('input, textarea')) || this.tab !== 'locker') return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(cur + (e.key === 'ArrowLeft' ? -1 : 1)); }
+    };
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => {
+      if (!strip.isConnected) return;
+      go(Math.max(0, list.findIndex(s => s.id === (this.scSkin || S.eq.skin))), false);
+      ready = true; stage.start();
+    }, 0);
+    return h('div', { class: 'showcase' }, stageEl, strip, info, h('div', { class: 'sc-jump', 'aria-label': 'Jump to a group' }, chips));
   },
   itemTile(kind, it, art, owned, on) {
     const t = h('button', { class: 'item' + (owned ? '' : ' is-locked') + (on ? ' is-on' : ''), 'aria-label': it.name, onclick: () => {
@@ -5968,7 +6468,7 @@ const UI = {
       h('h2', { class: 'h3' }, `Season track: ${got} of ${SEASON_TIERS} tiers`), h('p', { class: 'lead' }, `Every match and quest earns season XP. This season ends in ${seasonEnds()} days. Tier 20 and tier 40 are skins you can only get here.`),
       h('div', { class: 'bar bar--sun' }, h('i', { style: { width: (S.season.xp % SEASON_XP) / SEASON_XP * 100 + '%' } })), track,
       h('h2', { class: 'h3' }, `Achievements: ${achDone} of ${ACHIEVEMENTS.length}`),
-      ACHIEVEMENTS.map(a => h('div', { class: 'card', style: S.ach[a.id] ? null : { opacity: 0.72 } }, icon(S.ach[a.id] ? 'trophy' : 'lock', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, a.name), h('div', { class: 't2' }, a.desc + (a.title ? `. Unlocks the "${TITLE[a.title].name}" title.` : '.'))), h('span', { class: 'pill' }, icon('gem'), a.gems))),
+      ACHIEVEMENTS.map(a => h('div', { class: 'card', style: S.ach[a.id] ? null : { opacity: 0.72 } }, icon(S.ach[a.id] ? 'trophy' : 'lock', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, a.name), h('div', { class: 't2' }, [a.desc].concat(a.sig ? [`Unlocks the ${a.sig.name} signature set`] : [], a.title ? [`Unlocks the "${TITLE[a.title].name}" title`] : []).join('. ') + '.')), h('span', { class: 'pill' }, icon('gem'), a.gems))),
     ]);
   },
 
@@ -6454,6 +6954,9 @@ const Game = {
   acc: 0, last: 0, timeScale: 1, endT: 0, emotes: new Map(), frameAvg: 16, qualityT: 0,
 
   init() {
+    // no selecting, dragging or long-press menus anywhere outside text fields and the copyable code boxes
+    const typing = e => e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable], .sigtext');
+    for (const ev of ['selectstart', 'dragstart', 'contextmenu']) document.addEventListener(ev, e => { if (!typing(e)) e.preventDefault(); });
     Progress.init();
     this.renderer = new Renderer(document.getElementById('game'));
     this.touch = document.getElementById('touch');
@@ -6542,6 +7045,8 @@ const Game = {
     let budget = 300; // warm-up ticks per frame, shared
     for (const a of this.arenas) {
       const w = a.world;
+      // every few seconds, bring the bot count back up: newcomers wait for open ground before they come in
+      if ((a.fillT = (a.fillT || 0) + dt) > 6 && !w.over) { a.fillT = 0; this.fillArena(a); }
       if (w === this.world && (this.state === 'play' || this.state === 'paused')) continue; // yours runs in simTick
       if (a.warm > 0) { const k = Math.min(a.warm, budget); budget -= k; a.warm -= k; for (let i = 0; i < k; i++) this.arenaTick(a); continue; }
       a.acc += dt;
@@ -6933,7 +7438,7 @@ const Game = {
           if (v.nemesis && !this.net) { this.nemesisDefeated = v.nemesis; HUD.banner(`Nemesis ${v.name} defeated!`, 3000); }
         }
       } else if (e.type === 'gold' && me && e.pid === me.pid) { Haptics.buzz(10); if (this.clientStats) this.clientStats.gold = (this.clientStats.gold || 0) + e.n; }
-      else if (e.type === 'capture' && me && e.pid === me.pid) { Haptics.buzz(e.n > 300 ? 25 : 12); if (this.clientStats) { this.clientStats.captures++; } }
+      else if (e.type === 'capture' && me && e.pid === me.pid && !e.small) { Haptics.buzz(e.n > 300 ? 25 : 12); if (this.clientStats) { this.clientStats.captures++; } }
       else if (e.type === 'spawn' && me && e.pid === me.pid && this.state === 'play' && this.world.time > 1) HUD.say('Go!', '', 900);
       else if (e.type === 'over' && this.net !== 'client') this.endT = 1.2;
     }

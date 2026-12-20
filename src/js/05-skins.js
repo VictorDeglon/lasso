@@ -284,8 +284,8 @@ const SkinArt = {
     return c;
   },
   // `unit` = how many drawing units one CSS pixel is (1 in menus, 1/zoom in the world)
-  drawHead(g, s, x, y, r, ang, t, unit = 1) {
-    const px = Math.max(16, Math.min(128, Math.ceil(r * 2 / unit * (window.devicePixelRatio || 1))));
+  drawHead(g, s, x, y, r, ang, t, unit = 1, maxPx = 128) {
+    const px = Math.max(16, Math.min(maxPx, Math.ceil(r * 2 / unit * (window.devicePixelRatio || 1))));
     // shadow
     g.fillStyle = 'rgba(20,10,38,0.28)';
     g.beginPath(); g.ellipse(x, y + r * 0.32, r * 1.02, r * 0.95, 0, 0, TAU); g.fill();

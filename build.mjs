@@ -46,7 +46,7 @@ writeFileSync(join(out, '.nojekyll'), '');
 const headless = files.filter(f => /^0[0-4]-/.test(f));
 const sim = `const VERSION = ${JSON.stringify(pkg.version)};\n` +
   headless.map(f => readFileSync(join(src, 'js', f), 'utf8')).join('\n') +
-  '\nexport { World, Bots, Maps, MODES, C, RNG, MAPS, THEMES, SHAPES, BOT_TIERS, PALETTE, BOT_NAMES, Phys };\n';
+  '\nexport { World, Bots, Maps, MODES, C, RNG, MAPS, THEMES, SHAPES, BOT_TIERS, PALETTE, BOT_NAMES, Phys, TYPE_ORDER, botConfig };\n';
 mkdirSync(join(root, 'build'), { recursive: true });
 writeFileSync(join(root, 'build', 'sim.mjs'), sim);
 

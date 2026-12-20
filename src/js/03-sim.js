@@ -148,6 +148,7 @@ class World {
     this.stamp = new Uint32Array(N);
     this.gen = 1;
     this.queue = new Int32Array(N);
+    this.splitQ = new Set(); this.holeQ = new Set(); this.tidyRR = 0;
     this.players = [];
     this.factions = [null];
     this.tick = 0; this.time = 0;
@@ -197,7 +198,7 @@ class World {
       isBot: !!spec.isBot, human: !spec.isBot, netId: spec.netId || null, gone: false,
       tier: spec.tier || null, personality: spec.personality || 'balanced', nemesis: spec.nemesis || null,
       alive: false, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, ex: 0, ey: 0, angle: 0, target: 0, cx: 0, cy: 0,
-      outside: false, trailCells: [], trailPts: [], trailVer: 0,
+      outside: false, trailCells: [], trailPts: [], trailVer: 0, lastIn: -1,
       fx: { surge: 0, aegis: 0, frost: 0, star: 0, dash: 0, boost: 0 },
       kit: perkKit(spec.perks, this.fair), speedMul: spec.speedMul || 1,
       ability: { id: this.fair ? 'dash' : (ABILITIES[spec.ability] ? spec.ability : 'dash'), cd: 2 },
@@ -217,7 +218,10 @@ class World {
     }
     this.factions[p.fid].members++;
     this.players[pid - 1] = p;
-    this.spawn(p);
+    if (!this.spawn(p)) {
+      const pos = p.human ? this.makeRoom(p) : null;
+      if (!pos || !this.spawn(p, pos)) p.respawnT = p.human ? 0.5 : this.rng.range(1, 2.5); // waits for open ground
+    }
     return p;
   }
   newFactionFor(p) {
@@ -243,9 +247,10 @@ class World {
   }
 
   // Best of several open spots: the one farthest from everyone (humans count as closer than they are, so
-  // bots do not pile in around a player), well clear of other land.
-  findSpawn(r, openOnly) {
-    const m = this.map, w = this.w, rng = this.rng;
+  // bots do not pile in around a player). Only ground nobody owns, with a margin, and never a trail:
+  // returns null when there is no such spot, and the caller waits or makes room.
+  findSpawn(r) {
+    const w = this.w, rng = this.rng;
     const spread = (x, y) => {
       let d = 1e9;
       for (const q of this.players) if (q && q.alive) { const e = Math.sqrt(dist2(q.x, q.y, x, y)) * (q.human ? 0.6 : 1); if (e < d) d = e; }
@@ -254,7 +259,7 @@ class World {
     for (let pass = 0; pass < 4; pass++) {
       const minHead = [16, 10, 6, 0][pass];
       let best = null, bestD = -1, found = 0;
-      for (let t = 0; t < 90 && found < 12; t++) {
+      for (let t = 0; t < 110 && found < 12; t++) {
         let x, y;
         if (this.mode.teams && this._spawnTeam !== undefined) {
           const half = this._spawnTeam === 0 ? [0.08, 0.42] : [0.58, 0.92];
@@ -264,46 +269,80 @@ class World {
           x = this.zone.cx + Math.cos(a) * d; y = this.zone.cy + Math.sin(a) * d;
         } else { x = rng.range(3, w - 3); y = rng.range(3, this.h - 3); }
         x = Math.floor(x) + 0.5; y = Math.floor(y) + 0.5;
-        let ok = true;
-        const R = r + 2 - pass * 0.5;
-        for (let dy = -Math.ceil(R); dy <= Math.ceil(R) && ok; dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
-          if (dx * dx + dy * dy > R * R) continue;
-          const cx = Math.floor(x + dx), cy = Math.floor(y + dy);
-          if (cx < 0 || cy < 0 || cx >= w || cy >= this.h) { ok = false; break; }
-          const i = cy * w + cx;
-          if (m.solid[i] || this.storm[i] || this.trail[i] || (pass < 3 && this.owner[i]) || (pass < 2 && m.floor[i])) { ok = false; break; }
-        }
-        if (!ok) continue;
+        if (!this.discOpen(x, y, r + 2 - pass * 0.5, pass < 2)) continue;
         found++;
         const d = spread(x, y);
         if (d > bestD) { bestD = d; best = { x, y }; }
       }
       if (best && (bestD >= minHead || pass === 3)) return best;
-      if (openOnly && pass === 2) return best; // nowhere free of land: let the caller wait
     }
-    // last resort: any claimable cell
-    for (let t = 0; t < 5000; t++) { const i = this.rng.int(0, this.N - 1); if (!m.solid[i] && !this.storm[i]) return { x: i % w + 0.5, y: ((i / w) | 0) + 0.5 }; }
-    return { x: m.cx, y: m.cy };
+    return null;
   }
-
-  spawn(p, at) {
-    const r = C.SPAWN_R + p.kit.spawnR;
-    let pos = at || null;
+  // every cell within R of (x,y) is on the map, open, trail-free and unowned (or fid's own), and if asked plain floor
+  discOpen(x, y, R, plain, fid = -1) {
+    const m = this.map, w = this.w, c = Math.ceil(R);
+    for (let dy = -c; dy <= c; dy++) for (let dx = -c; dx <= c; dx++) {
+      if (dx * dx + dy * dy > R * R) continue;
+      const cx = Math.floor(x + dx), cy = Math.floor(y + dy);
+      if (cx < 0 || cy < 0 || cx >= w || cy >= this.h) return false;
+      const i = cy * w + cx;
+      if (m.solid[i] || this.storm[i] || this.trail[i] || (this.owner[i] && this.owner[i] !== fid) || (plain && m.floor[i])) return false;
+    }
+    return true;
+  }
+  // Where p can come in: a teammate inside their crew's own land when it has room, anyone else on open ground.
+  spawnPos(p) {
     if (this.mode.teams) {
       const f = this.factions[p.fid];
-      if (f.count > 30) { // respawn inside team land
-        for (let t = 0; t < 200 && !pos; t++) {
+      if (f.count > 30) {
+        for (let t = 0; t < 200; t++) {
           const x = this.rng.int(f.minX, f.maxX), y = this.rng.int(f.minY, f.maxY), i = y * this.w + x;
-          if (this.owner[i] === p.fid && !this.trail[i]) {
-            let near = false; for (const q of this.players) if (q && q.alive && q.fid !== p.fid && dist2(q.x, q.y, x, y) < 64) near = true;
-            if (!near) pos = { x: x + 0.5, y: y + 0.5 };
-          }
+          if (this.owner[i] !== p.fid || this.trail[i]) continue;
+          if (!this.discOpen(x + 0.5, y + 0.5, C.SPAWN_R + p.kit.spawnR + 0.5, false, p.fid)) continue; // the crew's own land only
+          let near = false; for (const q of this.players) if (q && q.alive && q.fid !== p.fid && dist2(q.x, q.y, x, y) < 64) near = true;
+          if (!near) return { x: x + 0.5, y: y + 0.5 };
         }
       }
       this._spawnTeam = p.team;
     }
-    if (!pos) pos = this.findSpawn(r, false);
+    const pos = this.findSpawn(C.SPAWN_R + p.kit.spawnR);
     this._spawnTeam = undefined;
+    return pos;
+  }
+  // A person needs in and the map is full: send a bot or two home to clear some ground. Prefers the
+  // smallest bot that still holds a decent patch, so the arena changes as little as possible.
+  makeRoom(p) {
+    if (this.mode.teams) return null; // a crew's land outlives its bots, so sending one home frees nothing
+    const r = C.SPAWN_R + p.kit.spawnR;
+    for (let k = 0; k < 4; k++) {
+      const bots = this.players.filter(q => q && !q.gone && q.isBot);
+      if (!bots.length) break;
+      const land = q => this.factions[q.fid] ? this.factions[q.fid].count : 0;
+      const big = bots.filter(q => land(q) >= 40).sort((a, b) => land(a) - land(b));
+      const v = big[0] || bots.sort((a, b) => land(b) - land(a))[0];
+      const f = this.factions[v.fid], box = f && f.maxX >= 0 ? [f.minX, f.minY, f.maxX, f.maxY] : null;
+      this.removePlayer(v);
+      this.events.push({ type: 'made-room', pid: v.pid, name: v.name });
+      const pos = this.findSpawn(r) || (box && this.openSpotIn(box, r));
+      if (pos) return pos;
+    }
+    return this.findSpawn(r);
+  }
+  openSpotIn(box, r) {
+    let best = null, bestD = -1;
+    for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) {
+      const cx = x + 0.5, cy = y + 0.5;
+      if (!this.discOpen(cx, cy, r + 0.5, false)) continue;
+      let d = 1e9; for (const q of this.players) if (q && q.alive) d = Math.min(d, dist2(q.x, q.y, cx, cy));
+      if (d > bestD) { bestD = d; best = { x: cx, y: cy }; }
+    }
+    return best;
+  }
+
+  spawn(p, at) {
+    const r = C.SPAWN_R + p.kit.spawnR;
+    const pos = at || this.spawnPos(p);
+    if (!pos) return false;
     p.x = p.px = pos.x; p.y = p.py = pos.y;
     p.angle = p.target = this.rng.range(-Math.PI, Math.PI);
     p.vx = Math.cos(p.angle) * C.SPEED * 0.5; p.vy = Math.sin(p.angle) * C.SPEED * 0.5;
@@ -311,11 +350,12 @@ class World {
     p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++;
     for (const k in p.fx) p.fx[k] = 0;
     p.fx.aegis = 1.2; // brief spawn protection
-    p.cx = Math.floor(p.x); p.cy = Math.floor(p.y);
+    p.cx = Math.floor(p.x); p.cy = Math.floor(p.y); p.lastIn = p.cy * this.w + p.cx;
     p.stats.lifeStart = this.time;
     p.brain = null;
     this.claimDisc(p, p.x, p.y, r, true);
     this.events.push({ type: 'spawn', pid: p.pid });
+    return true;
   }
 
   claimDisc(p, cx, cy, r, quiet) {
@@ -329,6 +369,7 @@ class World {
       if (o && o !== p.fid) lost.add(o);
       this.setOwner(i, p.fid);
     }
+    this.splitQ.add(p.fid); // a blast across a wall can land in two pieces
     if (!quiet) this.afterClaim(p, lost);
   }
 
@@ -336,8 +377,15 @@ class World {
     const o = this.owner[i];
     if (o === f) return;
     if (f && this.gold && this.gold[i]) { this.gold[i] = 0; this.goldLeft--; } // land always covers gold
-    if (o) { this.factions[o].count--; this.dirty.add(o); }
+    if (o) { this.factions[o].count--; this.dirty.add(o); this.splitQ.add(o); }
     this.owner[i] = f;
+    if (!f) { // a cell went blank: whoever is around it may now have a hole to fill
+      const w = this.w, x = i % w, own = this.owner;
+      if (x > 0 && own[i - 1]) this.holeQ.add(own[i - 1]);
+      if (x < w - 1 && own[i + 1]) this.holeQ.add(own[i + 1]);
+      if (i >= w && own[i - w]) this.holeQ.add(own[i - w]);
+      if (i + w < this.N && own[i + w]) this.holeQ.add(own[i + w]);
+    }
     if (f) {
       const fa = this.factions[f]; fa.count++; this.dirty.add(f);
       const x = i % this.w, y = (i - x) / this.w;
@@ -373,6 +421,7 @@ class World {
     const t = this.trail[i];
     if (t === p.pid && p.outside) return;
     if (this.owner[i] === p.fid) {
+      p.lastIn = i;
       if (p.outside) this.capture(p);
     } else {
       if (!p.outside) {
@@ -444,6 +493,7 @@ class World {
     }
     p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++;
     p.outside = false;
+    this.splitQ.add(fid); // a loop that ran through storm leaves gaps the storm will not give up
     minX = Math.max(0, minX - 1); minY = Math.max(0, minY - 1); maxX = Math.min(w - 1, maxX + 1); maxY = Math.min(this.h - 1, maxY + 1);
     if (++this.gen > 4e9) { this.stamp.fill(0); this.gen = 1; }
     const gen = this.gen, st = this.stamp, q = this.queue;
@@ -476,14 +526,22 @@ class World {
     }
     if (gained > 0) {
       const mult = p.fx.star > 0 ? 2 : 1;
-      p.stats.captures++; p.stats.cells += gained; p.stats.score += gained * mult;
-      p.combo = this.time - p.lastCap < 3.5 ? p.combo + 1 : 1;
-      p.lastCap = this.time;
-      if (p.combo > p.stats.bestCombo) p.stats.bestCombo = p.combo;
-      this.events.push({ type: 'capture', pid: p.pid, n: gained, x: n ? sx / n + 0.5 : p.x, y: n ? sy / n + 0.5 : p.y, combo: p.combo, star: mult > 1 });
+      p.stats.cells += gained; p.stats.score += gained * mult;
+      // Only a real loop counts as a capture and builds a combo. Skimming a bumpy edge nips off a few cells
+      // at a time; those still land, but quietly, and they neither raise nor extend a combo.
+      const real = gained >= this.comboMin();
+      if (real) {
+        p.stats.captures++;
+        p.combo = this.time - p.lastCap < 3.5 ? p.combo + 1 : 1;
+        p.lastCap = this.time;
+        if (p.combo > p.stats.bestCombo) p.stats.bestCombo = p.combo;
+      }
+      this.events.push({ type: 'capture', pid: p.pid, n: gained, x: n ? sx / n + 0.5 : p.x, y: n ? sy / n + 0.5 : p.y, combo: real ? p.combo : 0, small: !real, star: mult > 1 });
     }
     this.afterClaim(p, lost);
   }
+
+  comboMin() { return Math.max(14, Math.round(this.claimable * 0.0007)); }
 
   afterClaim(p, lost) {
     for (const fo of lost) {
@@ -502,6 +560,130 @@ class World {
       }
     }
     if (p.outside && this.owner[p.cy * this.w + p.cx] === p.fid) this.capture(p);
+  }
+
+  // Land stays in one piece per player and has no pockets. Once a tick: a faction that lost cells keeps only
+  // the pieces its players stand in or set out from (the rest goes blank), and pockets ringed all the way
+  // round by one faction become theirs. Land is joined only through shared sides (a corner touch draws as a
+  // pinch, so it does not count), while a pocket is closed even by a corner touch, as in capture(). Changes
+  // queue the factions they touch; on top of that, every third tick one faction in turn gets both checks.
+  tidyLand() {
+    const nf = this.factions.length - 1;
+    if (nf > 0 && this.tick % 3 === 0) {
+      const f = 1 + (this.tidyRR++ % nf), fa = this.factions[f];
+      if (fa && fa.count > 0) { this.splitQ.add(f); this.holeQ.add(f); }
+    }
+    for (let pass = 0; pass < 4 && (this.splitQ.size || this.holeQ.size); pass++) {
+      const sq = [...this.splitQ]; this.splitQ.clear();
+      for (const fid of sq) this.dropIslands(fid);
+      const hq = [...this.holeQ]; this.holeQ.clear();
+      for (const fid of hq) this.fillHoles(fid);
+    }
+    this.splitQ.clear(); this.holeQ.clear();
+  }
+  // the land cell p is attached to: where they stand, or where they last left their land
+  anchorOf(p) {
+    const w = this.w, own = this.owner, hi = p.cy * w + p.cx;
+    if (!p.outside && own[hi] === p.fid) return hi;
+    if (p.lastIn >= 0 && own[p.lastIn] === p.fid) return p.lastIn;
+    return this.nearestOwn(p.fid, p.lastIn >= 0 ? p.lastIn : hi);
+  }
+  nearestOwn(fid, i) {
+    const f = this.factions[fid], w = this.w, own = this.owner, x0 = i % w, y0 = (i - x0) / w;
+    let best = -1, bd = 1e18;
+    for (let y = f.minY; y <= f.maxY; y++) for (let x = f.minX; x <= f.maxX; x++) {
+      const j = y * w + x; if (own[j] !== fid) continue;
+      const d = (x - x0) * (x - x0) + (y - y0) * (y - y0); if (d < bd) { bd = d; best = j; }
+    }
+    return best;
+  }
+  // flood fid's land from the given cells through shared sides; returns how many cells it reached
+  floodLand(fid, starts, gen) {
+    const w = this.w, N = this.N, own = this.owner, st = this.stamp, q = this.queue;
+    let qh = 0, qt = 0;
+    for (const a of starts) if (a >= 0 && own[a] === fid && st[a] !== gen) { st[a] = gen; q[qt++] = a; }
+    while (qh < qt) {
+      const i = q[qh++], x = i % w;
+      let j;
+      if (x > 0) { j = i - 1; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (x < w - 1) { j = i + 1; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (i >= w) { j = i - w; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (i + w < N) { j = i + w; if (own[j] === fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+    }
+    return qt;
+  }
+  nextGen() { if (++this.gen > 4e9) { this.stamp.fill(0); this.gen = 1; } return this.gen; }
+  dropIslands(fid) {
+    const f = this.factions[fid];
+    if (!f || f.count <= 0 || f.maxX < 0) return;
+    const w = this.w, own = this.owner, st = this.stamp;
+    const anchors = [];
+    for (const p of this.players) if (p && p.alive && !p.gone && p.fid === fid) anchors.push(this.anchorOf(p));
+    let gen = this.nextGen();
+    if (!anchors.some(a => a >= 0)) {
+      // nobody on this land right now (a crew between lives): keep its biggest piece
+      let best = -1, bestN = 0;
+      for (let y = f.minY; y <= f.maxY; y++) for (let x = f.minX; x <= f.maxX; x++) {
+        const i = y * w + x; if (own[i] !== fid || st[i] === gen) continue;
+        const n = this.floodLand(fid, [i], gen); if (n > bestN) { bestN = n; best = i; }
+      }
+      if (bestN === f.count) return;
+      anchors.length = 0; anchors.push(best); gen = this.nextGen();
+    }
+    if (this.floodLand(fid, anchors, gen) === f.count) return;
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, dropped = 0;
+    for (let y = f.minY; y <= f.maxY; y++) for (let x = f.minX; x <= f.maxX; x++) {
+      const i = y * w + x; if (own[i] !== fid) continue;
+      if (st[i] !== gen) { this.setOwner(i, 0); dropped++; continue; }
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    f.minX = x0; f.minY = y0; f.maxX = x1; f.maxY = y1;
+    if (dropped) this.events.push({ type: 'island', fid, n: dropped });
+  }
+  fillHoles(fid) {
+    const f = this.factions[fid];
+    if (!f || f.count <= 0 || f.maxX < 0) return;
+    const w = this.w, own = this.owner, st = this.stamp, q = this.queue, solid = this.map.solid, storm = this.storm;
+    const minX = Math.max(0, f.minX - 1), minY = Math.max(0, f.minY - 1), maxX = Math.min(w - 1, f.maxX + 1), maxY = Math.min(this.h - 1, f.maxY + 1);
+    const gen = this.nextGen();
+    let qh = 0, qt = 0;
+    const seed = i => { if (own[i] !== fid && st[i] !== gen) { st[i] = gen; q[qt++] = i; } };
+    for (let x = minX; x <= maxX; x++) { seed(minY * w + x); seed(maxY * w + x); }
+    for (let y = minY + 1; y < maxY; y++) { seed(y * w + minX); seed(y * w + maxX); }
+    while (qh < qt) {
+      const i = q[qh++], x = i % w, y = (i - x) / w;
+      let j;
+      if (x > minX) { j = i - 1; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (x < maxX) { j = i + 1; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (y > minY) { j = i - w; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+      if (y < maxY) { j = i + w; if (own[j] !== fid && st[j] !== gen) { st[j] = gen; q[qt++] = j; } }
+    }
+    // Inside the ring: blank cells fill; so does anyone else's land there, unless one of its players is
+    // standing in it (or set out from it), since that is their home, not a scrap.
+    const home = new Set();
+    for (const p of this.players) {
+      if (!p || !p.alive || p.fid === fid) continue;
+      const a = this.anchorOf(p);
+      if (a >= 0 && st[a] !== gen) { const ax = a % w, ay = (a - ax) / w; if (ax > minX && ax < maxX && ay > minY && ay < maxY) home.add(own[a]); }
+    }
+    let filled = 0;
+    const lost = new Set();
+    for (let y = minY + 1; y < maxY; y++) for (let x = minX + 1; x < maxX; x++) {
+      const i = y * w + x, o = own[i];
+      if (o === fid || st[i] === gen || solid[i] || storm[i]) continue;
+      if (o) { if (home.has(o)) continue; lost.add(o); }
+      this.setOwner(i, fid); filled++;
+    }
+    if (!filled) return;
+    for (const o of lost) this.splitQ.add(o);
+    // someone of this faction standing in the pocket is now home: close their loop
+    for (const p of this.players) if (p && p.alive && p.outside && p.fid === fid && own[p.cy * w + p.cx] === fid) this.capture(p);
+    // anyone else standing on what just filled is now out on this faction's land
+    for (const q of this.players) {
+      if (!q || !q.alive || q.outside || q.fid === fid) continue;
+      const i = q.cy * w + q.cx;
+      if (own[i] === fid) { q.outside = true; q.trailPts.length = 0; q.trailPts.push(q.x, q.y); q.trailVer++; this.addTrail(q, i); }
+    }
   }
 
   kill(v, killer, cause) {
@@ -638,9 +820,10 @@ class World {
       if (!p || p.alive || p.gone || p.respawnT < 0) continue;
       p.respawnT -= dt;
       if (p.respawnT <= 0) {
-        // Live arenas only bring a bot back where there is open ground, so the leader can still reach 100%.
-        let pos = null;
-        if (this.mode.persistent) { pos = this.findSpawn(C.SPAWN_R + p.kit.spawnR, true); if (!pos) { p.respawnT = 2; continue; } }
+        // Nobody comes back inside someone's land: bots wait for open ground, people get room made for them.
+        let pos = this.spawnPos(p);
+        if (!pos && p.human) pos = this.makeRoom(p);
+        if (!pos) { p.respawnT = this.rng.range(1, 2); continue; }
         if (p.isBot && (this.modeId === 'classic' || this.mode.persistent) && this.botFactory) {
           const spec = this.botFactory(this, p);
           if (spec) Object.assign(p, { name: spec.name, color: spec.color, skin: spec.skin, trailFx: spec.trailFx, tier: spec.tier, personality: spec.personality, nemesis: spec.nemesis || null, speedMul: (BOT_TIERS[spec.tier] || BOT_TIERS.pro).speed, title: spec.title || '' });
@@ -652,6 +835,7 @@ class World {
         this.spawn(p, pos);
       }
     }
+    this.tidyLand();
     // stats
     if (this.tick % 15 === 0) {
       const rk = this.ranking();

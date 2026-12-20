@@ -13,6 +13,9 @@ const Game = {
   acc: 0, last: 0, timeScale: 1, endT: 0, emotes: new Map(), frameAvg: 16, qualityT: 0,
 
   init() {
+    // no selecting, dragging or long-press menus anywhere outside text fields and the copyable code boxes
+    const typing = e => e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable], .sigtext');
+    for (const ev of ['selectstart', 'dragstart', 'contextmenu']) document.addEventListener(ev, e => { if (!typing(e)) e.preventDefault(); });
     Progress.init();
     this.renderer = new Renderer(document.getElementById('game'));
     this.touch = document.getElementById('touch');
@@ -101,6 +104,8 @@ const Game = {
     let budget = 300; // warm-up ticks per frame, shared
     for (const a of this.arenas) {
       const w = a.world;
+      // every few seconds, bring the bot count back up: newcomers wait for open ground before they come in
+      if ((a.fillT = (a.fillT || 0) + dt) > 6 && !w.over) { a.fillT = 0; this.fillArena(a); }
       if (w === this.world && (this.state === 'play' || this.state === 'paused')) continue; // yours runs in simTick
       if (a.warm > 0) { const k = Math.min(a.warm, budget); budget -= k; a.warm -= k; for (let i = 0; i < k; i++) this.arenaTick(a); continue; }
       a.acc += dt;
@@ -492,7 +497,7 @@ const Game = {
           if (v.nemesis && !this.net) { this.nemesisDefeated = v.nemesis; HUD.banner(`Nemesis ${v.name} defeated!`, 3000); }
         }
       } else if (e.type === 'gold' && me && e.pid === me.pid) { Haptics.buzz(10); if (this.clientStats) this.clientStats.gold = (this.clientStats.gold || 0) + e.n; }
-      else if (e.type === 'capture' && me && e.pid === me.pid) { Haptics.buzz(e.n > 300 ? 25 : 12); if (this.clientStats) { this.clientStats.captures++; } }
+      else if (e.type === 'capture' && me && e.pid === me.pid && !e.small) { Haptics.buzz(e.n > 300 ? 25 : 12); if (this.clientStats) { this.clientStats.captures++; } }
       else if (e.type === 'spawn' && me && e.pid === me.pid && this.state === 'play' && this.world.time > 1) HUD.say('Go!', '', 900);
       else if (e.type === 'over' && this.net !== 'client') this.endT = 1.2;
     }
