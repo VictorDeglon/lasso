@@ -3619,7 +3619,7 @@ const Haptics = {
 // ---------- QR codes: byte-mode encoder + camera-frame decoder (no deps, no DOM at load) ----------
 // QR.encode(data, { ecc = 'M' }) -> { version, ecc, mask, size, modules, get(x, y) }
 //   data: string (each char code is one byte, 0-255) or Uint8Array. Smallest version 1-40 that fits,
-//   best of 8 masks. modules: Uint8Array(size * size), row-major, 1 = dark; get(x, y) -> 0/1 with
+//   lowest-penalty of the 8 masks (or force one with { mask: 0-7 }). modules: Uint8Array(size * size), row-major, 1 = dark; get(x, y) -> 0/1 with
 //   x = column, y = row. The quiet zone is not included.
 // QR.toCanvas(canvas, qr, { scale, margin = 4, dark, light }) -> canvas, resized to fit.
 // QR.decode({ data: RGBA, width, height }) -> { bytes: Uint8Array, text, version, ecc } | null
@@ -3645,7 +3645,7 @@ const QR = {
   encode(data, { ecc = 'M', mask = -1 } = {}) {
     qrGF();
     const bytes = qrBytes(data), e = 'LMQH'.indexOf(ecc);
-    if (e < 0) throw new Error('QR: ecc must be L, M, Q or H');
+    if (e < 0 || mask > 7) throw new Error('QR: ecc must be L, M, Q or H; mask -1 (auto) or 0-7');
     let ver = 1, cap;
     while ((cap = qrDataCW(ver, e)) * 8 < 4 + (ver < 10 ? 8 : 16) + bytes.length * 8)
       if (++ver > 40) throw new RangeError('QR: data too long');
@@ -3664,13 +3664,12 @@ const QR = {
       for (const c of qrFormatCoords(n)) c.forEach(([x, y], i) => { m[y * n + x] = (f >> i) & 1; });
     };
     let best = mask, bestP = Infinity;
-    for (let k = 0; best < 0 && k < 8; k++) {
+    for (let k = 0; mask < 0 && k < 8; k++) {
       flip(k); fmt(k);
       const p = qrPenalty(m, n);
       if (p < bestP) { bestP = p; best = k; }
       flip(k);
     }
-    if (best < 0) best = 0;
     flip(best); fmt(best);
     return { version: ver, ecc, mask: best, size: n, modules: m, get: (x, y) => m[y * n + x] };
   },
@@ -3694,12 +3693,18 @@ const QR = {
     qrGF();
     const { width: w, height: h, data } = img, g = new Uint8Array(w * h);
     for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
-    const bin = qrBinarize(g, w, h), fs = qrFinders(bin, w, h);
-    if (fs.length < 3) return null;
-    const tris = qrTriples(fs);
-    for (let i = 0; i < tris.length && i < 3; i++) {
-      const r = qrTryTriple(g, bin, w, h, tris[i]);
-      if (r) return r;
+    const S = qrIntegral(g, w, h), m = Math.min(w, h), tried = [];
+    const same = (a, b) => ['tl', 'tr', 'bl'].every((k) => Math.hypot(a[k].x - b[k].x, a[k].y - b[k].y) < Math.max(1.5, a[k].ms / 2));
+    // A wide window keeps big finder centres solid; a narrow one keeps blurred thin rings of small codes open.
+    for (const r of [Math.max(8, Math.round(m / 16)), Math.max(4, Math.round(m / 60))]) {
+      const bin = qrBinarize(g, w, h, S, r), fs = qrFinders(bin, w, h);
+      const tris = fs.length < 3 ? [] : qrTriples(fs);
+      for (let i = 0; i < tris.length && i < 3; i++) {
+        if (tried.some((t) => same(t, tris[i]))) continue;
+        tried.push(tris[i]);
+        const res = qrTryTriple(g, bin, w, h, tris[i]);
+        if (res) return res;
+      }
     }
     return null;
   },
@@ -3781,11 +3786,12 @@ function qrRSDecode(c, ns) {
 // ---- layout ----
 function qrBytes(d) {
   if (d instanceof Uint8Array) return d;
-  if (typeof d !== 'string') return Uint8Array.from(d);
-  const b = new Uint8Array(d.length);
+  if (d instanceof ArrayBuffer) return new Uint8Array(d);
+  if (ArrayBuffer.isView(d)) return new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+  const s = typeof d === 'string', b = new Uint8Array(d.length);
   for (let i = 0; i < d.length; i++) {
-    const c = d.charCodeAt(i);
-    if (c > 255) throw new RangeError('QR: char code > 255 at ' + i);
+    const c = s ? d.charCodeAt(i) : d[i];
+    if (!(c >= 0 && c <= 255)) throw new RangeError('QR: byte out of range at ' + i);
     b[i] = c;
   }
   return b;
@@ -3896,20 +3902,23 @@ function qrPenalty(m, n) {
       L[j + 4] = c;
       if (j && c === L[j + 3]) { if (++run === 5) p += 3; else if (run > 5) p++; } else run = 1;
     }
-    for (let j = 4; j + 7 <= n + 4; j++) {
-      if (!(L[j] && !L[j + 1] && L[j + 2] && L[j + 3] && L[j + 4] && !L[j + 5] && L[j + 6])) continue;
-      if (!(L[j - 1] | L[j - 2] | L[j - 3] | L[j - 4])) p += 40;
-      if (!(L[j + 7] | L[j + 8] | L[j + 9] | L[j + 10])) p += 40;
+    for (let j = 4; j + 7 <= n + 4; j++) { // light-bounded 1:1:3:1:1, with 4 light modules on a side
+      if (L[j - 1] || !L[j] || L[j + 1] || !(L[j + 2] && L[j + 3] && L[j + 4]) || L[j + 5] || !L[j + 6] || L[j + 7]) continue;
+      if (!(L[j - 2] | L[j - 3] | L[j - 4])) p += 40;
+      if (!(L[j + 8] | L[j + 9] | L[j + 10])) p += 40;
     }
   }
   return p + (Math.ceil(Math.abs(dark * 20 - n * n * 10) / (n * n)) - 1) * 10;
 }
 
 // ---- decoder: binarize, find finders, fit a homography, sample, read ----
-function qrBinarize(g, w, h) { // dark if below 90% of the local mean (integral image window)
-  const W = w + 1, S = new Int32Array(W * (h + 1)), out = new Uint8Array(w * h);
+function qrIntegral(g, w, h) {
+  const W = w + 1, S = new Int32Array(W * (h + 1));
   for (let y = 0; y < h; y++) for (let x = 0, row = 0; x < w; x++) { row += g[y * w + x]; S[(y + 1) * W + x + 1] = S[y * W + x + 1] + row; }
-  const r = Math.max(8, Math.round(Math.min(w, h) / 16));
+  return S;
+}
+function qrBinarize(g, w, h, S, r) { // 1 = darker than 90% of the mean of a (2r+1)^2 window
+  const W = w + 1, out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
     const y0 = Math.max(0, y - r) * W, y1 = Math.min(h, y + r + 1) * W, dy = (y1 - y0) / W;
     for (let x = 0; x < w; x++) {
@@ -3962,11 +3971,11 @@ function qrFinders(bin, w, h) {
   return found;
 }
 function qrConfirm(bin, w, h, x, y, t, found) {
-  const v = qrCross(bin, w, h, x, y, 0, 1, t, 0.6);
+  const v = qrCross(bin, w, h, x, y, 0, 1, t, 0.75);
   if (!v) return;
-  const hz = qrCross(bin, w, h, x, v.y, 1, 0, t * 1.5, 0.6);
+  const hz = qrCross(bin, w, h, x, v.y, 1, 0, t * 1.5, 0.75);
   if (!hz) return;
-  const v2 = qrCross(bin, w, h, hz.x, v.y, 0, 1, t * 1.5, 0.6);
+  const v2 = qrCross(bin, w, h, hz.x, v.y, 0, 1, t * 1.5, 0.75);
   if (!v2 || hz.t > 1.7 * v2.t || v2.t > 1.7 * hz.t) return;
   if (!qrCross(bin, w, h, hz.x, v2.y, 1, 1, t * 1.5, 0.75) && !qrCross(bin, w, h, hz.x, v2.y, 1, -1, t * 1.5, 0.75)) return;
   const cx = hz.x, cy = v2.y, ms = (hz.t + v2.t) / 14;
@@ -3994,19 +4003,25 @@ function qrTriples(fs) {
   }
   return out.sort((p, q) => p.s - q.s);
 }
-// Distance from a finder centre along (ux, uy) to the outer edge of its dark ring (3.5 modules).
+// Distance from a finder centre along (ux, uy) to the middle of its outer dark ring (3 modules);
+// using the ring's middle cancels edges that blur and thresholding push in or out together.
 function qrRun(bin, w, h, x, y, ux, uy, lim) {
-  for (let t = 0, s = 0; t < lim; t += 0.5) {
+  for (let t = 0, s = 0, t2 = 0; t < lim; t += 0.5) {
     const px = Math.floor(x + ux * t), py = Math.floor(y + uy * t);
-    if (px < 0 || py < 0 || px >= w || py >= h) return t;
-    if (s === 1 ? bin[py * w + px] : !bin[py * w + px]) if (++s === 3) return t;
+    if (px < 0 || py < 0 || px >= w || py >= h) return s === 2 ? (t2 + t) / 2 : t;
+    if (s === 1 ? bin[py * w + px] : !bin[py * w + px]) { if (++s === 2) t2 = t; else if (s === 3) return (t2 + t) / 2 - 0.25; } // 0.25: half a step
   }
   return lim;
 }
-function qrModSize(bin, w, h, a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, lim = 12 * Math.max(a.ms, b.ms);
-  return (qrRun(bin, w, h, a.x, a.y, ux, uy, lim) + qrRun(bin, w, h, a.x, a.y, -ux, -uy, lim) +
-    qrRun(bin, w, h, b.x, b.y, ux, uy, lim) + qrRun(bin, w, h, b.x, b.y, -ux, -uy, lim)) / 14;
+// Estimated modules across, from finder spacing over module size. Module size is measured only along
+// runs that leave the code (into the quiet zone): inward runs overshoot when blur fills a separator.
+function qrEstSize(bin, w, h, t) {
+  const { tl, tr, bl } = t, lim = 12 * Math.max(tl.ms, tr.ms, bl.ms);
+  const axis = (a, b) => { const L = Math.hypot(b.x - a.x, b.y - a.y); return [(b.x - a.x) / L, (b.y - a.y) / L, L]; };
+  const [ux, uy, lu] = axis(tl, tr), [vx, vy, lv] = axis(tl, bl), run = (f, x, y) => qrRun(bin, w, h, f.x, f.y, x, y, lim);
+  const mu = (run(tl, -ux, -uy) + run(tr, ux, uy) + run(bl, -ux, -uy)) / 9; // 3 runs of 3 modules
+  const mv = (run(tl, -vx, -vy) + run(bl, vx, vy) + run(tr, -vx, -vy)) / 9;
+  return (lu / mu + lv / mv) / 2 + 7;
 }
 function qrHomography(src, dst) { // 4 point pairs -> [a..h] with x = (au+bv+c)/(gu+hv+1), y = (du+ev+f)/(...)
   const A = [];
@@ -4053,39 +4068,120 @@ function qrFinderContrast(g, w, h, H) { // same measure on the top-left finder
   }
   return lt / 16 - dk / 33;
 }
-// Locate the bottom-right alignment pattern by template matching around its affine estimate,
+function qrCorners(n) { return [[3.5, 3.5], [n - 3.5, 3.5], [3.5, n - 3.5], [n - 3.5, n - 3.5]]; }
+function qrX3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+// Homography through the three finder centres P, with weight ratios cx, cy along the top and left
+// edges (1 = affine). The edges' vanishing points then fix the bottom-right corner.
+function qrPerspH(P, n, cx, cy) {
+  const [A, B, C] = P, vx = [B.x - cx * A.x, B.y - cx * A.y, 1 - cx], vy = [C.x - cy * A.x, C.y - cy * A.y, 1 - cy];
+  const p = qrX3(qrX3([C.x, C.y, 1], vx), qrX3([B.x, B.y, 1], vy));
+  return Math.abs(p[2]) < 1e-9 ? null : qrHomography(qrCorners(n), [A, B, C, { x: p[0] / p[2], y: p[1] / p[2] }]);
+}
+function qrTimingContrast(g, w, h, H, n, axis) { // mean(light) - mean(dark) along the timing row / column
+  let lt = 0, dk = 0;
+  for (let k = 8; k < n - 8; k++) {
+    const p = axis ? qrMap(H, 6.5, k + 0.5) : qrMap(H, k + 0.5, 6.5), v = qrPix(g, w, h, p.x, p.y);
+    if (k & 1) lt += v; else dk += v;
+  }
+  return lt / ((n - 17) / 2) - dk / ((n - 15) / 2);
+}
+// Perspective from the timing patterns: coordinate ascent on (cx, cy) maximising their contrast.
+// The scale ratio between the two ends of an edge is c^2, so c in [0.82, 1.22] spans about 1:1.5.
+function qrFitPersp(g, w, h, P, n) {
+  const c = [1, 1], s = [0, 0];
+  for (let it = 0; it < 4; it++) {
+    const ax = it & 1;
+    let best = -Infinity, bc = c[ax];
+    for (let k = -20; k <= 20; k++) {
+      const t = ax ? [c[0], 1.01 ** k] : [1.01 ** k, c[1]], H = qrPerspH(P, n, t[0], t[1]);
+      const v = H ? qrTimingContrast(g, w, h, H, n, ax) : -Infinity;
+      if (v > best) { best = v; bc = t[ax]; }
+    }
+    c[ax] = bc; s[ax] = best;
+  }
+  const H = qrPerspH(P, n, c[0], c[1]);
+  return H && { H, s: Math.min(s[0], s[1]) };
+}
+// Locate the bottom-right alignment pattern by template matching around its predicted spot,
 // then refit the homography to it (twice, so the template follows the local perspective).
-function qrAlignH(g, w, h, P, H3, n) {
-  const c = n - 6.5, R = Math.max(3, Math.min(12, n * 0.2));
+function qrAlignH(g, w, h, P, H0, n, ref) {
+  const c = n - 6.5, R = Math.max(3, Math.min(8, n * 0.12));
   let best = 0, bu = 0, bv = 0;
   for (let ov = -R; ov <= R; ov += 0.34) for (let ou = -R; ou <= R; ou += 0.34) {
-    const s = qrAlignScore(g, w, h, H3, c + ou, c + ov, 0) * (1 - 0.25 * Math.hypot(ou, ov) / R);
+    const s = qrAlignScore(g, w, h, H0, c + ou, c + ov, 0) * (1 - 0.25 * Math.hypot(ou, ov) / R);
     if (s > best) { best = s; bu = ou; bv = ov; }
   }
-  if (best < 0.25 * qrFinderContrast(g, w, h, H3)) return null;
-  let H = H3;
+  if (best < 0.25 * ref) return null;
+  let H = H0;
   for (let pass = 0; pass < 2; pass++) {
     let s0 = -Infinity, fu = bu, fv = bv;
     for (let dv = -0.5; dv <= 0.51; dv += 0.125) for (let du = -0.5; du <= 0.51; du += 0.125) {
       const s = qrAlignScore(g, w, h, H, c + bu + du, c + bv + dv, 1);
       if (s > s0) { s0 = s; fu = bu + du; fv = bv + dv; }
     }
-    H = qrHomography([[3.5, 3.5], [n - 3.5, 3.5], [3.5, n - 3.5], [c, c]], [...P, qrMap(H, c + fu, c + fv)]) || H3;
+    H = qrHomography([[3.5, 3.5], [n - 3.5, 3.5], [3.5, n - 3.5], [c, c]], [...P, qrMap(H, c + fu, c + fv)]) || H0;
     bu = bv = 0;
   }
   return H;
 }
-// Grey value at each module centre, thresholded halfway between the light and dark means of a 9x9 window.
+// No alignment pattern found (or version 1): nudge the bottom-right corner up to 1.5 modules to
+// maximise the variance of module-centre samples in the bottom-right half (misaligned samples go grey).
+function qrRefineBR(g, w, h, P, H, n) {
+  const c = n - 3.5, o = qrMap(H, c, c), ex = qrMap(H, c + 0.25, c), ey = qrMap(H, c, c + 0.25);
+  let best = -1, bH = H;
+  for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
+    const Hc = qrHomography(qrCorners(n), [...P, { x: o.x + i * (ex.x - o.x) + j * (ey.x - o.x), y: o.y + i * (ex.y - o.y) + j * (ey.y - o.y) }]);
+    if (!Hc) continue;
+    let s1 = 0, s2 = 0, k = 0;
+    for (let y = n >> 1; y < n; y++) for (let x = Math.max(n - 1 - y, 0); x < n; x++) {
+      const p = qrMap(Hc, x + 0.5, y + 0.5), v = qrPix(g, w, h, p.x, p.y);
+      s1 += v; s2 += v * v; k++;
+    }
+    const s = s2 / k - (s1 / k) ** 2;
+    if (s > best) { best = s; bH = Hc; }
+  }
+  return bH;
+}
+// Grey value at each module centre, sharpened against its 4 neighbours (undoes much of the blur
+// between modules), then thresholded halfway between the light and dark means of a 9x9 window.
 function qrSample(g, w, h, H, n) {
-  const v = new Float32Array(n * n), bits = new Uint8Array(n * n), R = 4;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const p = qrMap(H, x + 0.5, y + 0.5); v[y * n + x] = qrPix(g, w, h, p.x, p.y); }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const x0 = Math.max(0, x - R), x1 = Math.min(n - 1, x + R), y0 = Math.max(0, y - R), y1 = Math.min(n - 1, y + R);
-    let s = 0, k = 0, hs = 0, hk = 0, ls = 0, lk = 0;
-    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) { s += v[yy * n + xx]; k++; }
-    const m = s / k;
-    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) { const t = v[yy * n + xx]; if (t >= m) { hs += t; hk++; } else { ls += t; lk++; } }
-    bits[y * n + x] = v[y * n + x] < (hk && lk ? (hs / hk + ls / lk) / 2 : m) ? 1 : 0;
+  const N = n * n, raw = new Float32Array(N), v = new Float32Array(N), bits = new Uint8Array(N), R = 4;
+  const [a, b, c, d, e, f, p, q] = H;
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
+    const u = x + 0.5, t = y + 0.5, z = p * u + q * t + 1;
+    raw[i] = qrPix(g, w, h, (a * u + b * t + c) / z, (d * u + e * t + f) / z);
+  }
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
+    let s = 0, k = 0;
+    if (x > 0) { s += raw[i - 1]; k++; }
+    if (x < n - 1) { s += raw[i + 1]; k++; }
+    if (y > 0) { s += raw[i - n]; k++; }
+    if (y < n - 1) { s += raw[i + n]; k++; }
+    v[i] = 2 * raw[i] - s / k;
+  }
+  // window sums via integral images: mean -> provisional class -> mean of each class
+  const W = n + 1, Iv = new Float64Array(W * W), Id = new Float64Array(W * W), Idv = new Float64Array(W * W);
+  const integ = (I, pass) => {
+    for (let y = 0; y < n; y++) for (let x = 0, r = 0; x < n; x++) {
+      const i = y * n + x;
+      r += pass === 0 ? v[i] : pass === 1 ? bits[i] : bits[i] * v[i];
+      I[(y + 1) * W + x + 1] = I[y * W + x + 1] + r;
+    }
+  };
+  const sum = (I, x0, y0, x1, y1) => I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0];
+  integ(Iv, 0);
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) { integ(Id, 1); integ(Idv, 2); }
+    for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
+      const x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(n, x + R + 1), y1 = Math.min(n, y + R + 1);
+      const k = (x1 - x0) * (y1 - y0), s = sum(Iv, x0, y0, x1, y1);
+      let t = s / k;
+      if (pass) {
+        const kd = sum(Id, x0, y0, x1, y1), sd = sum(Idv, x0, y0, x1, y1);
+        if (kd && kd < k) t = (sd / kd + (s - sd) / (k - kd)) / 2;
+      }
+      bits[i] = v[i] < t ? 1 : 0;
+    }
   }
   return bits;
 }
@@ -4096,18 +4192,17 @@ function qrTiming(bits, n) {
 }
 function qrPop(x) { let c = 0; for (; x; x &= x - 1) c++; return c; }
 function qrTryTriple(g, bin, w, h, t) {
-  const P = [t.tl, t.tr, t.bl], ms = (qrModSize(bin, w, h, t.tl, t.tr) + qrModSize(bin, w, h, t.tl, t.bl)) / 2;
-  const est = (Math.hypot(t.tr.x - t.tl.x, t.tr.y - t.tl.y) + Math.hypot(t.bl.x - t.tl.x, t.bl.y - t.tl.y)) / (2 * ms) + 7;
+  const P = [t.tl, t.tr, t.bl], est = qrEstSize(bin, w, h, t);
   if (!(est > 14 && est < 190)) return null;
   const d0 = Math.round((est - 17) / 4) * 4 + 17, seen = new Set();
   const attempt = (n) => {
     if (n < 21 || n > 177 || seen.has(n)) return null;
     seen.add(n);
-    const BR = { x: t.tr.x + t.bl.x - t.tl.x, y: t.tr.y + t.bl.y - t.tl.y };
-    const H3 = qrHomography([[3.5, 3.5], [n - 3.5, 3.5], [3.5, n - 3.5], [n - 3.5, n - 3.5]], [...P, BR]);
-    if (!H3) return null;
-    const Hs = [H3];
-    if (n > 21) { const H4 = qrAlignH(g, w, h, P, H3, n); if (H4) Hs.unshift(H4); }
+    const fit = qrFitPersp(g, w, h, P, n), H1 = qrPerspH(P, n, 1, 1);
+    if (!fit || !H1) return null;
+    const ref = qrFinderContrast(g, w, h, H1);
+    if (fit.s < 0.2 * ref) return null; // timing patterns don't alternate: wrong size
+    const H4 = n > 21 && qrAlignH(g, w, h, P, fit.H, n, ref), Hs = H4 ? [H4, fit.H] : [qrRefineBR(g, w, h, P, fit.H, n), fit.H];
     for (const H of Hs) {
       const bits = qrSample(g, w, h, H, n);
       if (qrTiming(bits, n) < 0.75) continue;
@@ -4117,7 +4212,7 @@ function qrTryTriple(g, bin, w, h, t) {
     }
     return null;
   };
-  for (const dd of [0, 4, -4, 8, -8]) { const r = attempt(d0 + dd); if (r) return r; }
+  for (const dd of [0, 4, -4]) { const r = attempt(d0 + dd); if (r) return r; }
   return null;
 }
 function qrDecodeGrid(bits, n) {
