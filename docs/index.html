@@ -381,7 +381,7 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 <noscript><p style="color:#fff;font:700 18px sans-serif;padding:24px">LASSO needs JavaScript turned on.</p></noscript>
 <script>(() => {
 'use strict';
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 // ---- 00-util.js ----
 // ---------- math, random, color, time helpers (no DOM) ----------
 const TAU = Math.PI * 2;
@@ -1322,6 +1322,7 @@ class World {
       this.setOwner(i, p.fid);
     }
     this.splitQ.add(p.fid); // a blast across a wall can land in two pieces
+    this.holeQ.add(p.fid); // and can close a gap in their land into a pocket
     if (!quiet) this.afterClaim(p, lost);
   }
 

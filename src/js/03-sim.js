@@ -370,6 +370,7 @@ class World {
       this.setOwner(i, p.fid);
     }
     this.splitQ.add(p.fid); // a blast across a wall can land in two pieces
+    this.holeQ.add(p.fid); // and can close a gap in their land into a pocket
     if (!quiet) this.afterClaim(p, lost);
   }
 

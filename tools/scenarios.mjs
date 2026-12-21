@@ -59,6 +59,18 @@ const owned = (w, p, x0, y0, x1, y1) => { let n = 0; for (let y = y0; y <= y1; y
   ok(owned(w, a, 28, 28, 32, 32) === 0, 'a pocket with a way out stays blank');
   ok(scan(w).length === 0, 'pockets: board scan is clean');
 }
+{ // a land grant (bomb power-up, spawn disc) that closes a gap into a pocket fills it at once (arena soak, seed 245561522)
+  const { w, a } = board();
+  rect(w, a, 20, 20, 40, 30); park(w, a, 22, 22);
+  for (let y = 26; y <= 30; y++) w.setOwner(at(w, 30, y), 0); // a slot open to the south
+  w.tidyLand();
+  ok(owned(w, a, 30, 26, 30, 30) === 0, 'a slot with a way out stays blank');
+  w.tick = 1; // not a tick when the round-robin check looks at A
+  w.claimDisc(a, 30.5, 33, 2); // covers the slot's mouth, not the slot
+  w.tidyLand();
+  ok(owned(w, a, 30, 26, 30, 30) === 5, 'a power-up disc that seals a slot fills it the same tick');
+  ok(scan(w).length === 0, 'sealed slot: board scan is clean');
+}
 { // a pocket that holds someone else's land is not yours: only the blank cells around it fill
   const { w, a, b } = board();
   rect(w, a, 20, 20, 40, 40); park(w, a, 22, 22);
