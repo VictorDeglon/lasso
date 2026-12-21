@@ -240,6 +240,7 @@ class World {
   }
   removePlayer(p) {
     if (!p || p.gone) return;
+    if (p.benched) { p.benched = false; p.alive = true; }
     if (p.alive) this.kill(p, null, 'left');
     p.gone = true; p.alive = false;
     this.factions[p.fid].members--;
@@ -585,6 +586,7 @@ class World {
   // the land cell p is attached to: where they stand, or where they last left their land
   anchorOf(p) {
     const w = this.w, own = this.owner, hi = p.cy * w + p.cx;
+    if (p.benched) { const b = p.benchCell; return b >= 0 && own[b] === p.fid ? b : this.nearestOwn(p.fid, b >= 0 ? b : hi); }
     if (!p.outside && own[hi] === p.fid) return hi;
     if (p.lastIn >= 0 && own[p.lastIn] === p.fid) return p.lastIn;
     return this.nearestOwn(p.fid, p.lastIn >= 0 ? p.lastIn : hi);
@@ -619,7 +621,7 @@ class World {
     if (!f || f.count <= 0 || f.maxX < 0) return;
     const w = this.w, own = this.owner, st = this.stamp;
     const anchors = [];
-    for (const p of this.players) if (p && p.alive && !p.gone && p.fid === fid) anchors.push(this.anchorOf(p));
+    for (const p of this.players) if (p && (p.alive || p.benched) && !p.gone && p.fid === fid) anchors.push(this.anchorOf(p));
     let gen = this.nextGen();
     if (!anchors.some(a => a >= 0)) {
       // nobody on this land right now (a crew between lives): keep its biggest piece
@@ -663,7 +665,7 @@ class World {
     // standing in it (or set out from it), since that is their home, not a scrap.
     const home = new Set();
     for (const p of this.players) {
-      if (!p || !p.alive || p.fid === fid) continue;
+      if (!p || !(p.alive || p.benched) || p.gone || p.fid === fid) continue;
       const a = this.anchorOf(p);
       if (a >= 0 && st[a] !== gen) { const ax = a % w, ay = (a - ax) / w; if (ax > minX && ax < maxX && ay > minY && ay < maxY) home.add(own[a]); }
     }
@@ -685,6 +687,57 @@ class World {
       const i = q.cy * w + q.cx;
       if (own[i] === fid) { q.outside = true; q.trailPts.length = 0; q.trailPts.push(q.x, q.y); q.trailVer++; this.addTrail(q, i); }
     }
+  }
+
+  // Stepping away from a match with other people in it: the player and their trail leave the field (no
+  // death, the land stays), and they come back where that trail set out from: the edge of their land.
+  bench(p) {
+    if (!p || p.gone || p.benched) return false;
+    p.benched = true; p.benchT = this.time;
+    if (p.alive) {
+      const bx = p.outside && p.trailPts.length >= 2 ? p.trailPts[0] : p.x, by = p.outside && p.trailPts.length >= 2 ? p.trailPts[1] : p.y;
+      const cx = clamp(Math.floor(bx), 0, this.w - 1), cy = clamp(Math.floor(by), 0, this.h - 1);
+      p.benchCell = cy * this.w + cx; p.benchXY = { x: bx, y: by };
+      for (const i of p.trailCells) if (this.trail[i] === p.pid) this.trail[i] = 0;
+      p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++; p.outside = false;
+      p.alive = false; p.benchRespawn = 0;
+      this.events.push({ type: 'bench', pid: p.pid, x: p.x, y: p.y, color: p.color });
+    } else { p.benchCell = -1; p.benchXY = null; p.benchRespawn = p.respawnT; }
+    p.respawnT = -1;
+    return true;
+  }
+  unbench(p) {
+    if (!p || p.gone || !p.benched) return false;
+    p.benched = false;
+    const back = p.benchXY ? this.returnSpot(p) : null;
+    if (back) this.place(p, back);
+    else p.respawnT = p.benchRespawn < 0 ? -1 : Math.max(0.05, p.benchRespawn); // was between lives, or lost all their land: a normal spawn
+    p.benchXY = null; p.benchCell = -1;
+    return true;
+  }
+  // where a benched player comes back: the spot their trail left from if it is still theirs, else the
+  // nearest cell of their land; null when they have none left
+  returnSpot(p) {
+    const w = this.w, own = this.owner, b = p.benchCell;
+    if (b >= 0 && own[b] === p.fid) return { x: clamp(p.benchXY.x, b % w + 0.05, b % w + 0.95), y: clamp(p.benchXY.y, ((b / w) | 0) + 0.05, ((b / w) | 0) + 0.95) };
+    const f = this.factions[p.fid]; if (!f || f.count <= 0) return null;
+    const j = this.nearestOwn(p.fid, b >= 0 ? b : 0);
+    return j >= 0 ? { x: j % w + 0.5, y: ((j / w) | 0) + 0.5 } : null;
+  }
+  // back on the field without claiming anything, facing into their land, with a moment of protection
+  place(p, pos) {
+    const f = this.factions[p.fid];
+    const ang = f && f.maxX >= 0 ? Math.atan2((f.minY + f.maxY + 1) / 2 - pos.y, (f.minX + f.maxX + 1) / 2 - pos.x) : this.rng.range(-Math.PI, Math.PI);
+    p.x = p.px = pos.x; p.y = p.py = pos.y;
+    p.angle = p.target = isFinite(ang) ? ang : 0;
+    p.vx = Math.cos(p.angle) * C.SPEED * 0.5; p.vy = Math.sin(p.angle) * C.SPEED * 0.5;
+    p.ex = p.ey = 0; p.alive = true; p.outside = false; p.stormT = 0; p.respawnT = 0;
+    p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++;
+    for (const k in p.fx) p.fx[k] = 0;
+    p.fx.aegis = 1.5;
+    p.cx = Math.floor(p.x); p.cy = Math.floor(p.y); p.lastIn = p.cy * this.w + p.cx;
+    p.brain = null;
+    this.events.push({ type: 'spawn', pid: p.pid, back: 1 });
   }
 
   kill(v, killer, cause) {
@@ -775,7 +828,8 @@ class World {
       for (const p of this.players) {
         if (!p || p.gone) continue;
         const f = this.factions[p.fid];
-        out.push({ pid: p.pid, fid: p.fid, name: p.name, color: p.color, count: p.alive ? f.count : 0, pct: p.alive ? f.count / this.claimable : 0, alive: p.alive, human: p.human, nemesis: p.nemesis });
+        const up = p.alive || p.benched;
+        out.push({ pid: p.pid, fid: p.fid, name: p.name, color: p.color, count: up ? f.count : 0, pct: up ? f.count / this.claimable : 0, alive: up, human: p.human, nemesis: p.nemesis, away: p.benched ? 1 : 0 });
       }
     }
     out.sort((a, b) => b.count - a.count || (b.alive - a.alive));
@@ -913,6 +967,8 @@ class World {
     }
     // swallowed by the storm
     for (const p of this.players) if (p && p.alive && this.factions[p.fid].count <= 0) this.kill(p, null, 'storm');
+    // stepped away and the storm took every cell they had: they are out like anyone else
+    for (const p of this.players) if (p && p.benched && !p.gone && this.factions[p.fid].count <= 0) { p.benched = false; p.alive = true; this.kill(p, null, 'storm'); }
   }
 
   checkEnd(dt) {
@@ -934,10 +990,10 @@ class World {
     }
     if (this.objective && this.objective.check) { const r = this.objective.check(this); if (r) end = r; }
     if (!end && humans.length && !this.humanRespawn && !m.respawn) {
-      if (humans.every(p => !p.alive && p.respawnT < 0)) end = 'dead';
+      if (humans.every(p => !p.alive && !p.benched && p.respawnT < 0)) end = 'dead';
     }
     if (!end && (m.id === 'royale' || m.id === 'duel')) {
-      const alive = ps.filter(p => p.alive);
+      const alive = ps.filter(p => p.alive || p.benched);
       if (alive.length <= 1 && ps.length > 1) end = 'last';
     }
     if (end) this.finish(end);
@@ -949,7 +1005,7 @@ class World {
     const rk = this.ranking();
     let order;
     if (this.mode.id === 'royale') {
-      const alive = this.players.filter(p => p && !p.gone && p.alive).sort((a, b) => this.factions[b.fid].count - this.factions[a.fid].count).map(p => p.pid);
+      const alive = this.players.filter(p => p && !p.gone && (p.alive || p.benched)).sort((a, b) => this.factions[b.fid].count - this.factions[a.fid].count).map(p => p.pid);
       order = alive.concat(this.deathOrder.slice().reverse().filter((v, i, a) => a.indexOf(v) === i && !alive.includes(v)));
     } else order = rk.filter(r => r.pid).map(r => r.pid);
     this.result = { reason, ranking: rk, order, winnerTeam: this.mode.teams ? rk[0].team : -1, winner: this.winner || 0 };

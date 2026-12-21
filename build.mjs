@@ -43,11 +43,14 @@ for (const f of ['icon-192.png', 'icon-512.png', 'icon.svg']) {
 writeFileSync(join(out, '.nojekyll'), '');
 
 // Headless bundle for tools/simtest.mjs: only the DOM-free modules.
-const headless = files.filter(f => /^0[0-4]-/.test(f));
+// The LASSO server (server/rooms.mjs) runs rooms with the same bundle, so it also carries the room core and
+// the cosmetics tables it checks profiles against.
+const headless = files.filter(f => /^0[0-4]/.test(f) || f === '05-skins.js');
 const sim = `const VERSION = ${JSON.stringify(pkg.version)};\n` +
   headless.map(f => readFileSync(join(src, 'js', f), 'utf8')).join('\n') +
-  '\nexport { World, Bots, Maps, MODES, C, RNG, MAPS, THEMES, SHAPES, BOT_TIERS, PALETTE, BOT_NAMES, Phys, TYPE_ORDER, botConfig };\n';
+  '\nexport { World, Bots, Maps, MODES, C, RNG, MAPS, THEMES, SHAPES, BOT_TIERS, PALETTE, BOT_NAMES, Phys, TYPE_ORDER, botConfig, Room, ROOM, Wire, ClientWorld, matchSummary, cleanName, cleanRoomName, botSpecFor, pickTier, MP_TIERS, SKIN, MAX_LEVEL, VERSION };\n';
 mkdirSync(join(root, 'build'), { recursive: true });
 writeFileSync(join(root, 'build', 'sim.mjs'), sim);
+writeFileSync(join(root, 'server', 'sim.mjs'), sim); // what server/rooms.mjs runs (not committed; deploy copies it)
 
 console.log(`built v${pkg.version}: ${(html.length / 1024).toFixed(0)} KB, ${files.length} modules`);

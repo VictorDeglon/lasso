@@ -1,7 +1,6 @@
 // ---------- progression: save file, economy, quests, achievements, season, conquest, nemeses ----------
 const SAVE_KEY = 'lasso.save.v1', SAVE_BAK = 'lasso.save.v1.bak';
-const SIG_SALT = 'lasso|loop-it|claim-it|' + C.PROTOCOL;
-const MAX_LEVEL = 60;
+const SIG_SALT = 'lasso|loop-it|claim-it|4'; // fixed: saves signed under protocol 4 must keep verifying after network changes
 
 const UNLOCKS = {
   modes: { arena: 1, classic: 1, blitz: 1, duel: 2, royale: 3, teams: 5 },
@@ -27,6 +26,7 @@ function newSave() {
     daily: { day: '', best: 0, tries: 0 }, shop: { day: '', bought: [] },
     settings: { sfx: 0.8, music: 0.45, musicOn: true, haptics: true, controls: 'float', leftHanded: false, quality: 'auto', stickSize: 1, stickLook: 'faint', difficulty: 'normal', botAggro: 'normal', arenaBots: 14, reducedMotion: false, twoFinger: true },
     lastSeen: Date.now(), flags: {},
+    pools: [], myRooms: [], // saved public rooms; rooms you opened (their key lets you open them again)
   };
 }
 
@@ -353,6 +353,20 @@ const Progress = {
   },
   modeUnlocked(m) { return this.S.asc > 0 || this.S.level >= (UNLOCKS.modes[m] || 1); },
   mapUnlocked(mp) { return this.S.asc > 0 || this.S.level >= mp.lvl; },
+  // ----- saved rooms -----
+  isSaved(code) { return this.S.pools.some(p => p.code === code) || this.S.myRooms.some(p => p.code === code); },
+  saveRoom(code, name, on) {
+    const S = this.S; S.pools = S.pools.filter(p => p.code !== code);
+    if (on) S.pools.unshift({ code, name: String(name || '').slice(0, 22), at: Date.now() });
+    S.pools = S.pools.slice(0, 20); this.save();
+  },
+  keepRoom(code, token, name) {
+    if (typeof code !== 'string' || typeof token !== 'string' || !/^[0-9a-f]{16,64}$/.test(token)) return;
+    const S = this.S; S.myRooms = S.myRooms.filter(p => p.code !== code);
+    S.myRooms.unshift({ code, token, name: String(name || '').slice(0, 22), at: Date.now() });
+    S.myRooms = S.myRooms.slice(0, 8); this.save();
+  },
+  forgetRoom(code) { const S = this.S; S.myRooms = S.myRooms.filter(p => p.code !== code); S.pools = S.pools.filter(p => p.code !== code); this.save(); },
   abilityUnlocked(id) { return this.S.asc > 0 || this.S.level >= ABILITIES[id].unlock; },
   perkUnlocked(id) { return this.S.asc > 0 || this.S.level >= PERKS[id].unlock; },
 

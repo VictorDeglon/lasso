@@ -1,5 +1,5 @@
 // LASSO service worker: caches the game so the Pages site also works offline after the first visit.
-const CACHE = 'lasso-1.2.1';
+const CACHE = 'lasso-1.3.0';
 const FILES = ['./', './index.html', './lasso-offline.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -17,8 +17,9 @@ const C = {
   TRAIL_W: 0.95,      // drawn trail width (cells)
   WIND: 5.5,          // jetstream push (cells/second)
   NET_HZ: 20,
-  PROTOCOL: 4,
+  PROTOCOL: 5,
 };
+const MAX_LEVEL = 60;
 
 const SOLID_WALL = 1, SOLID_HOLE = 2;
 const FLOOR_ICE = 1, FLOOR_MUD = 2, FLOOR_BOOST = 3;

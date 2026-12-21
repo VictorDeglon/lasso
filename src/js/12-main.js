@@ -1,13 +1,4 @@
 // ---------- game controller: solo matches, hosting, joining, the frame loop ----------
-function skinColor(s) {
-  if (!s) return PALETTE[0];
-  if (s.land) return s.land;
-  const [r, g, b] = hexToRgb(s.a), lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (lum < 0.18) return s.b; // very dark skins paint their land in their accent colour
-  if (lum > 0.93) return s.b;
-  return s.a;
-}
-
 const Game = {
   state: 'menu', world: null, me: null, ctx: null, net: null, host: null, client: null,
   acc: 0, last: 0, timeScale: 1, endT: 0, emotes: new Map(), frameAvg: 16, qualityT: 0,
@@ -29,6 +20,8 @@ const Game = {
       if (!document.hidden) this.last = performance.now();
       if (document.hidden && this.net === 'host') this.bgTimer = setInterval(() => this.hostBackgroundStep(), 50);
       else { clearInterval(this.bgTimer); this.bgTimer = null; }
+      // leaving the tab mid-match is stepping away: off the field (or frozen, with only bots), never drifting on
+      if (document.hidden && this.net && this.state === 'play' && !this.netPaused) this.netPause();
     });
     this.attract();
     UI.render();
@@ -171,28 +164,8 @@ const Game = {
     return [['rookie', 1], ['pro', 4], ['elite', 4], ['warlord', 1]];
   },
   botSpec(world, ctx, rng, forced) {
-    let tier;
-    if (ctx.conquest) tier = rng.pick(CQ[ctx.conquest].tiers);
-    else tier = rng.weighted(this.tierWeights(ctx).map(([k, w]) => ({ k, w }))).k;
-    if (forced && forced.tier) tier = forced.tier;
-    const used = new Set(world.players.filter(p => p && !p.gone && p.alive).map(p => p.name));
-    let name = rng.pick(BOT_NAMES); for (let t = 0; t < 10 && used.has(name); t++) name = rng.pick(BOT_NAMES);
-    const rar = { rookie: ['common', 'common', 'rare'], pro: ['common', 'rare', 'rare', 'epic'], elite: ['rare', 'epic', 'epic', 'legendary'], warlord: ['epic', 'legendary', 'mythic'] }[tier];
-    const r = rng.pick(rar);
-    const mine = this.me ? this.me.color : null;
-    const usedCols = world.players.filter(p => p && !p.gone && p.alive).map(p => p.color);
-    let skin = null;
-    for (let t = 0; t < 12; t++) {
-      const cand = rng.pick(SKINS.filter(s => s.rarity === r && !s.earned));
-      const col = skinColor(cand);
-      const close = (c) => { const A = hexToRgb(c), B = hexToRgb(col); return Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1]) + Math.abs(A[2] - B[2]) < 70; };
-      skin = cand;
-      if ((!mine || !close(mine)) && !usedCols.some(close)) break;
-    }
-    const trailFx = tier === 'rookie' ? 'none' : rng.chance(tier === 'pro' ? 0.25 : 0.6) ? rng.pick(TRAILS.filter(t => !t.sig)).id : 'none';
-    const abilities = Object.keys(ABILITIES).filter(id => tier !== 'rookie' || id === 'dash');
-    const spec = { name, color: skinColor(skin), skin: skin.id, trailFx, tier, personality: rng.pick(Object.keys(PERSONALITIES)), ability: rng.pick(abilities), deathFx: rng.pick(DEATHFX).id, isBot: true };
-    return Object.assign(spec, forced || {});
+    const tier = ctx.conquest ? rng.pick(CQ[ctx.conquest].tiers) : pickTier(rng, this.tierWeights(ctx));
+    return botSpecFor(world, rng, tier, forced, this.me ? this.me.color : null);
   },
 
   // ----- solo -----
@@ -234,16 +207,7 @@ const Game = {
   playerCount(mode, map) { return map.type === 'mega' && mode.players > 2 ? Math.min(32, Math.round(mode.players * 1.8)) : mode.players; },
   // Team bots: tiers dealt like a draft so both sides are even, and every crew gets a raider, a defender and a builder.
   fillTeams(world, ctx, rng, count) {
-    const order = ['rookie', 'pro', 'elite', 'warlord'];
-    // every third bot is a step up, so even early crews mix rookies with a veteran or two
-    const tiers = Array.from({ length: count }, (_, i) => { const k = rng.weighted(this.tierWeights(ctx).map(([k, w]) => ({ k, w }))).k; return i % 3 === 0 ? order[Math.min(order.indexOf(k) + 1, 3)] : k; })
-      .sort((a, b) => order.indexOf(b) - order.indexOf(a));
-    const roles = ['hunter', 'turtle', 'greedy', 'balanced', 'chaotic'];
-    for (let i = 0; i < count; i++) {
-      const team = world.smallestTeam();
-      const size = world.players.filter(p => p && !p.gone && p.team === team && p.isBot).length;
-      world.addPlayer(this.botSpec(world, ctx, rng, { team, tier: tiers[i], personality: roles[size % roles.length] }));
-    }
+    fillTeamBots(world, rng, count, () => pickTier(rng, this.tierWeights(ctx)), f => this.botSpec(world, ctx, rng, f));
   },
   begin() {
     UI.clear(); UI.closeModal();
@@ -266,31 +230,11 @@ const Game = {
     return { pct: Math.max(p.stats.maxPct, fin), finalPct: fin, life: Math.max(p.stats.longestLife, p.alive ? w.time - p.stats.lifeStart : 0), kills: p.stats.kills, place: rk.findIndex(r => r.pid === p.pid) + 1 || 99, won: false };
   },
   summary(w, p, extra = {}) {
-    const f = w.factions[p.fid], finalPct = p.alive ? f.count / w.claimable : 0;
-    const rk = w.ranking(), res = w.result || { reason: 'quit', order: [] };
-    let place;
-    if (w.mode.teams) place = rk.findIndex(r => r.team === p.team) + 1;
-    else if (w.modeId === 'royale') place = (res.order.indexOf(p.pid) + 1) || rk.length;
-    else if ((w.modeId === 'classic' || w.mode.persistent) && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
-    else place = rk.findIndex(r => r.pid === p.pid) + 1 || rk.length;
-    let won = false;
-    if (w.result) {
-      if (w.mode.persistent) won = res.winner === p.pid;
-      else if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
-      else if (w.modeId === 'royale') won = res.order[0] === p.pid && p.alive;
-      else if (w.mode.teams) won = res.winnerTeam === p.team;
-      else if (w.modeId === 'duel') won = res.reason === 'last' ? p.alive : place === 1 && finalPct > 0;
-      else won = place === 1 && finalPct > 0;
-    }
-    const st = p.stats;
-    return Object.assign({
-      mode: w.modeId, theme: w.map.def.theme, mapId: (this.ctx && this.ctx.mapId) || null,
-      pct: Math.max(st.maxPct, finalPct), finalPct, gold: st.gold || 0, mapType: w.map.type, kills: st.kills, captures: st.captures, cells: st.cells, powerups: st.powerups, abilities: st.abilities,
-      combo: st.bestCombo, life: Math.max(st.longestLife, p.alive ? w.time - st.lifeStart : 0), place, players: rk.length, won, reason: res.reason,
-      died: !p.alive, cause: this.myDeath ? this.myDeath.cause : null, killedBy: st.killedBy, duration: p.joinT != null ? w.time - p.joinT : w.time,
-      arena: w.mode.persistent ? (this.ctx && this.ctx.arena) + 1 : 0, arenaWinner: w.mode.persistent && res.winner && res.winner !== p.pid ? (w.players[res.winner - 1] || {}).name : null, realDuration: (performance.now() - this.startReal) / 1000,
-      nemesisDefeated: this.nemesisDefeated, multiplayer: !!this.net, conquest: this.ctx && this.ctx.conquest, daily: this.ctx && this.ctx.daily, score: st.score, team: p.team,
-    }, extra);
+    return matchSummary(w, p, Object.assign({
+      mapId: (this.ctx && this.ctx.mapId) || null, cause: this.myDeath ? this.myDeath.cause : null,
+      arena: w.mode.persistent ? (this.ctx && this.ctx.arena) + 1 : 0, realDuration: (performance.now() - this.startReal) / 1000,
+      nemesisDefeated: this.nemesisDefeated, multiplayer: !!this.net, conquest: this.ctx && this.ctx.conquest, daily: this.ctx && this.ctx.daily,
+    }, extra));
   },
   endSolo() {
     const w = this.world, p = this.me;
@@ -309,10 +253,7 @@ const Game = {
   },
   pause() {
     if (this.state !== 'play') return;
-    if (this.net) { // online matches keep running; just show the menu
-      UI.modal([h('h2', null, 'Menu'), h('p', null, 'The match keeps running while this is open.'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => UI.closeModal() }, 'Back to the match'), h('button', { class: 'btn btn--wide', onclick: () => UI.settings() }, 'Settings'), h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.closeModal(); this.leaveRoom(); UI.go('friends'); } }, this.net === 'host' ? 'Close the room' : 'Leave the match')]);
-      return;
-    }
+    if (this.net) { if (this.netPaused) this.netResume(); else this.netPause(); return; }
     this.state = 'paused'; this.input.reset();
     this.pauseMenu();
   },
@@ -330,7 +271,7 @@ const Game = {
   },
 
   // ----- online -----
-  // With no connection (or no peer-to-peer support) a "room" becomes a match where bots take every other seat.
+  // With no connection at all a "room" becomes a match where bots take every other seat.
   offlineRoom(settings) {
     const s = settings || (this.host && this.host.settings) || { mode: 'blitz', map: 'first-loop' };
     this.leaveNet(); UI.closeModal();
@@ -338,21 +279,38 @@ const Game = {
     this.startSolo({ mode: MODES[s.mode] ? s.mode : 'blitz', def: { ...def }, mapId: def.id, offlineRoom: true });
     HUD.banner('No connection: bots are playing as your friends', 3200, 400);
   },
-  hostRoom() {
-    if (!window.RTCPeerConnection || !navigator.onLine) return this.offlineRoom();
-    this.leaveNet();
-    UI.modal([h('h2', null, 'Opening a room'), h('p', null, 'Reaching the matchmaking relay...')], false);
-    const code = NET.makeCode();
-    this.host = new Host(this, code);
-    this.hostTries = (this.hostTries || 0);
+  // Rooms run on the LASSO server when it can be reached, so they work from any network and nobody's phone
+  // has to carry the match. If it can't be reached, this device hosts the room itself, peer to peer.
+  // opts: { pub, name, keep } (keep: a saved room's token, to open it again under the same code)
+  async hostRoom(opts = {}) {
+    this.leaveNet(); const tok = this.netTok;
+    UI.modal([h('h2', null, 'Opening a room'), h('p', null, 'Reaching the LASSO server...')], false);
+    if (await Online.connect()) {
+      if (tok !== this.netTok) return;
+      this.client = new NetClient(this, null, 'server'); this.client.making = opts; this.client.serverMake(opts);
+      return;
+    }
+    if (tok === this.netTok) this.hostP2P(opts);
   },
-  joinRoom(code) {
+  hostP2P(opts = {}) {
+    if (!window.RTCPeerConnection || navigator.onLine === false) return this.offlineRoom();
+    this.leaveNet();
+    UI.modal([h('h2', null, 'Opening a room'), h('p', null, (opts.pub ? 'The LASSO server is out of reach, so public rooms are off for now. This device hosts a private room instead. ' : 'The LASSO server is out of reach, so this device hosts the room. ') + 'Reaching the matchmaking relay...')], false);
+    this.host = new Host(this, NET.makeCode());
+  },
+  async joinRoom(code) {
     code = NET.cleanCode(code);
     if (code.length !== 5) return UI.toast('Room codes have 5 letters');
-    if (!window.RTCPeerConnection || !navigator.onLine) return this.offlineRoom();
-    this.leaveNet();
-    UI.modal([h('h2', null, `Joining ${code}`), h('p', null, 'Finding the host...'), h('button', { class: 'btn btn--wide', onclick: () => { this.leaveNet(); UI.closeModal(); UI.go('friends'); } }, 'Cancel')], false);
-    this.client = new NetClient(this, code);
+    this.leaveNet(); const tok = this.netTok;
+    UI.modal([h('h2', null, `Joining ${code}`), h('p', null, 'Finding the room...'), h('button', { class: 'btn btn--wide', onclick: () => { this.leaveNet(); UI.closeModal(); UI.go('friends'); } }, 'Cancel')], false);
+    if (await Online.connect()) {
+      if (tok !== this.netTok) return;
+      this.client = new NetClient(this, code, 'server'); this.client.serverJoin(code);
+      return;
+    }
+    if (tok !== this.netTok) return;
+    if (!window.RTCPeerConnection || navigator.onLine === false) return this.offlineRoom();
+    this.client = new NetClient(this, code, 'p2p'); this.client.dialP2P();
   },
   // ---- nearby party: phones on one Wi-Fi or hotspot, handshake by QR, no internet ----
   partyCaptain() {
@@ -364,92 +322,149 @@ const Game = {
   async partyJoin(text) {
     if (!window.RTCPeerConnection) throw new Error('rtc');
     if (!Sig.unpack(text) || Sig.unpack(text).type !== 'offer') throw new Error('badcode');
-    if (!this.client || this.client.code) { this.leaveNet(); this.client = new NetClient(this, null); }
+    if (!this.client || this.client.kind !== 'near') { this.leaveNet(); this.client = new NetClient(this, null, 'near'); }
     return this.client.localJoin(text);
   },
   partyCode(fresh) { return this.host && this.host.local ? this.host.localOffer(fresh) : Promise.reject(new Error('gone')); },
   partyAdd(text) { return this.host && this.host.local ? this.host.acceptLocalAnswer(text) : Promise.reject(new Error('gone')); },
   leaveNet() {
+    this.netTok = (this.netTok || 0) + 1;
     if (this.host) { this.host.close(); this.host = null; }
     if (this.client) { this.client.close(); this.client = null; }
-    if (this.net) { this.net = null; }
+    this.net = null; this.netPaused = null; this.lastLobby = null;
   },
   leaveRoom() {
     this.leaveNet();
+    if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
     if (this.state === 'play' || this.state === 'paused' || this.state === 'results') { this.state = 'menu'; this.touch.hidden = true; this.input.enabled = false; HUD.hide(); this.attract(); }
     UI.tab = 'friends';
   },
+  // what the lobby screen shows, whoever runs the room
+  roomInfo() {
+    if (this.host) return Object.assign(this.host.room.lobbyInfo(), { boss: true, near: this.host.local, p2p: true });
+    if (this.client) return Object.assign({ players: [], settings: {}, state: 'lobby' }, this.lastLobby || {}, { boss: !!(this.lastLobby && this.lastLobby.boss), near: this.client.kind === 'near', p2p: this.client.kind !== 'server', code: this.client.code });
+    return null;
+  },
+  roomSet(k, v) {
+    if (this.host) { this.host.room.settings = Room.cleanSettings({ [k]: v }, this.host.settings); this.host.broadcastLobby(); UI.lobby(); }
+    else if (this.client) this.client.send({ t: 'set', s: { [k]: v } });
+  },
+  roomStart() { if (this.host) this.startHosted(); else if (this.client) this.client.send({ t: 'start' }); },
+  roomKick(id) { if (this.host) this.host.kick(id); else if (this.client) this.client.send({ t: 'kick', id }); },
   startHosted() {
     const H = this.host; if (!H) return;
-    const s = H.settings, S = Progress.S;
-    const rng = new RNG((Math.random() * 1e9) >>> 0);
-    let def = MAPS.find(m => m.id === s.map);
-    if (!def) def = { id: 'random', name: 'Random', shape: rng.pick(SHAPE_ORDER), theme: rng.pick(THEME_ORDER), hazard: rng.pick(HAZARD_ORDER), type: rng.chance(0.4) ? rng.pick(TYPE_ORDER) : 'standard' };
-    const mode = MODES[s.mode];
-    const humans = 1 + [...H.clients.values()].filter(c => c.profile).length;
-    const size = C.MAP_SIZE * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 14), 0.75, 1.25);
-    const map = Maps.build({ ...def, seed: rng.int(1, 1e9), size });
-    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botCfg: botConfig(Progress.S.settings), botFactory: w => this.botSpec(w, { mp: true }, rng) });
-    const skin = SKIN[S.eq.skin] || SKIN['c-3'];
+    H.room.botCfg = botConfig(Progress.S.settings);
+    const world = H.room.start(); if (!world) return;
+    this.world = world; this.ctx = { mode: H.settings.mode, def: world.map.def, mp: true }; this.attractMode = false; this.net = 'host';
+    this.begin();
+  },
+  // the hosting browser's own player, added by Room.start before everyone else
+  addLocalPlayer(world) {
+    const S = Progress.S, skin = SKIN[S.eq.skin] || SKIN['c-3'];
     const me = world.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, netId: 'host' });
     me.deathFx = S.eq.death;
     this.me = me;
-    this.world = world; this.ctx = { mode: s.mode, def, mp: true }; this.attractMode = false; this.net = 'host';
-    H.start(world);
-    let bots = s.bots;
-    if (map.type === 'mega') bots = Math.min(28 - humans, bots * 2);
-    if (mode.teams) {
-      while ((humans + bots) % mode.teams || humans + bots < mode.teams * 2) bots++; // even sides: bots fill the gaps
-      this.fillTeams(world, { mp: true }, rng, bots);
-    } else for (let i = 0; i < bots; i++) world.addPlayer(this.botSpec(world, { mp: true }, rng));
-    for (const p of world.players) if (p && p.isBot && !p.deathFx) p.deathFx = 'pop';
-    H.metaVer++;
-    this.begin();
+    return me;
   },
   hostBackgroundStep() {
     if (this.state !== 'play' || this.net !== 'host') return;
     for (let i = 0; i < 3; i++) this.simTick();
   },
+  // Pausing with other people in the match takes you off the field until you come back; with only bots it
+  // freezes the match. The Room decides which and tells us (showNetPause).
+  netPause() {
+    if (this.net === 'host') this.host.room.pause(null);
+    else if (this.client) { this.client.send({ t: 'pause' }); this.showNetPause({ on: 1, kind: 'wait' }); }
+  },
+  netResume() {
+    if (this.net === 'host') this.host.room.resume(null);
+    else if (this.client) this.client.send({ t: 'resume' });
+  },
+  showNetPause(st) {
+    if (!st || !st.on) {
+      if (!this.netPaused) return;
+      this.netPaused = null;
+      if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
+      this.acc = 0; this.last = performance.now(); this.input.reset();
+      return;
+    }
+    if (this.state !== 'play') return;
+    if (this.netPaused === st.kind && UI.netPauseOpen) return;
+    this.netPaused = st.kind; this.input.reset();
+    const msg = st.kind === 'freeze' ? 'Only bots are playing with you, so the match waits for you.'
+      : st.kind === 'bench' ? 'You are off the field while the others keep playing. Your land stays where it is, and you come back where your trail started.'
+        : 'Stepping off the field...';
+    const host = this.net === 'host';
+    UI.modal([h('h2', null, 'Paused'), h('p', null, msg),
+      h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.netResume() }, icon('play'), 'Resume'),
+      h('button', { class: 'btn btn--wide', onclick: () => { UI.netPauseOpen = false; UI.settings(); UI.onModalClose = () => { if (this.netPaused) { const k = this.netPaused; this.netPaused = null; this.showNetPause({ on: 1, kind: k }); } }; } }, 'Settings'),
+      h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); this.leaveRoom(); UI.go('friends'); } }, host ? (this.host.local ? 'End the party' : 'Close the room') : 'Leave the match')], false);
+    UI.netPauseOpen = true;
+  },
   sendEmote(i) {
-    if (this.net === 'host') { this.host.broadcast({ t: 'emote', pid: this.me.pid, id: i }); this.showEmote(this.me.pid, i); }
-    else if (this.client) { this.client.send({ t: 'emote', id: i }); }
+    if (this.net === 'host') this.host.room.emote(this.me.pid, i);
+    else if (this.client) this.client.send({ t: 'emote', id: i });
   },
   showEmote(pid, id) { this.emotes.set(pid, { text: EMOTES[id], t: 2.4 }); },
   onNet(type, d) {
     switch (type) {
       case 'host-open': UI.closeModal(); UI.tab = 'friends'; UI.lobby(); if (d.local && this.host) this.host.localOffer().catch(() => {}); break; // first code ready before Add a phone
-      case 'roster': if (this.state !== 'play' && this.host) UI.lobby(); if (d.left && this.state === 'play') HUD.feed(`<b>${HUD.esc(d.left)}</b> left`); break;
-      case 'joined': UI.closeModal(); UI.toast('Joined the room', 'sun', 'check'); break;
-      case 'lobby': this.lastLobby = d; if (this.state !== 'play' && this.state !== 'results') UI.lobby(d); break;
+      case 'roster': if (this.state !== 'play' && this.state !== 'results' && this.host) UI.lobby(); if (d.left && this.state === 'play') HUD.feed(`<b>${HUD.esc(d.left)}</b> left`); break;
+      case 'joined': UI.closeModal(); UI.toast(this.client && this.client.making ? 'Room open' : 'Joined the room', 'sun', 'check'); break;
+      case 'reconnecting': if (this.state === 'play') HUD.say('Reconnecting', 'Your seat is held for 30 seconds', 0); else UI.toast('Reconnecting...'); break;
+      case 'reconnected': if (this.state === 'play') HUD.say('Back in', '', 900); break;
+      case 'lobby': this.lastLobby = d; if (this.state !== 'play' && this.state !== 'results') UI.lobby(); break;
       case 'init': {
+        const again = this.state === 'play' && this.net === 'client'; // a reconnect mid-match: same match, fresh copy
         this.world = d.world; this.attractMode = false; this.net = 'client'; this.ctx = { mode: d.world.modeId, def: d.world.map.def, mp: true };
         this.me = d.world.players[d.you - 1] || null;
         this.pred = this.me ? Object.assign(d.world.blank(d.you), { x: this.me.x, y: this.me.y, angle: this.me.angle, target: this.me.angle, alive: this.me.alive, kit: perkKit(Progress.S.eq.perks, d.world.fair) }) : null;
         this.corr = { x: 0, y: 0 };
-        this.begin();
-        this.clientStats = { kills: 0, captures: 0, cells: 0, powerups: 0, abilities: 0, combo: 0 };
+        if (again) { this.renderer.setWorld(this.world); HUD.build(this); }
+        else { this.netPaused = null; this.begin(); this.clientStats = { kills: 0, captures: 0, cells: 0, powerups: 0, abilities: 0, combo: 0 }; }
+        if (d.pause) this.showNetPause(d.pause);
         break;
       }
       case 'snap': this.onSnap(d.events); break;
+      case 'pause': this.showNetPause(d); break;
+      case 'note': break;
       case 'end': {
         if (this.state !== 'play') break;
+        if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
+        this.netPaused = null;
         this.world.result = d.result;
         const sum = d.you ? Object.assign({}, d.you, { multiplayer: true, realDuration: (performance.now() - this.startReal) / 1000, theme: this.world.map.def.theme, mapId: null }) : null;
         this.state = 'results'; this.touch.hidden = true; this.input.enabled = false; HUD.hide();
         UI.flushToasts();
-        if (sum) { const rep = Progress.matchEnd(sum); UI.results(sum, rep, () => UI.lobby(this.lastLobby)); }
-        else UI.lobby(this.lastLobby);
+        const back = () => { if (this.state === 'results') { this.state = 'menu'; this.attract(); } UI.lobby(); };
+        if (sum) { const rep = Progress.matchEnd(sum); UI.results(sum, rep, back); }
+        else back();
+        if (d.next) UI.toast(`Next round in ${d.next} seconds`, 'sky');
         break;
       }
       case 'emote': this.showEmote(d.pid, d.id); break;
-      case 'kicked': UI.toast(d.why === 'version' ? 'That room runs a different version of LASSO. Refresh both pages.' : 'You were removed from the room', '', null, true); this.leaveRoom(); UI.go('friends'); break;
-      case 'disconnected': if (this.client || this.net === 'client') { UI.toast('Lost the connection to the host', '', null, true); this.leaveRoom(); UI.go('friends'); } break;
+      case 'kicked': UI.toast({ version: 'That room runs a different version of LASSO. Refresh both pages.', full: 'That room is full.', flooding: 'You were removed for sending too much.' }[d.why] || 'You were removed from the room', '', null, true); this.leaveRoom(); UI.go('friends'); break;
+      case 'disconnected': if (this.client || this.net === 'client') { UI.toast(this.client && this.client.kind === 'server' ? 'Lost the connection to the LASSO server' : 'Lost the connection to the host', '', null, true); this.leaveRoom(); UI.go('friends'); } break;
       case 'relay-lost': if (this.host && this.state !== 'play') UI.toast('Matchmaking relay dropped. Friends already in the room stay connected.'); break;
+      case 'nope': {
+        const cl = this.client;
+        // no such room on the server: it may be one a phone hosts itself, so look for it on the trackers
+        if (d.why === 'noroom' && cl && cl.kind === 'server' && !cl.making && window.RTCPeerConnection) {
+          cl.close(); this.client = new NetClient(this, d.code, 'p2p'); this.client.dialP2P(12000);
+          break;
+        }
+        // the server can't take another room right now: host this one from this device
+        if (cl && cl.making && (d.why === 'busy' || d.why === 'many')) { const o = cl.making; this.hostP2P(o); break; }
+        UI.closeModal();
+        UI.toast({ noroom: 'No room with that code is open. Check the code with your host.', full: 'That room is full.', banned: 'You were removed from that room. Try again in a few minutes.', busy: 'The LASSO server is full right now. Try again in a minute.', name: 'That room name is not allowed. Pick another one.', keep: 'That saved room belongs to someone else now.' }[d.why] || 'Could not open that room.', '', null, true);
+        this.leaveNet(); if (this.state !== 'play') UI.go('friends');
+        break;
+      }
       case 'error': {
-        const msg = { taken: 'That room code was taken. Try again.', timeout: 'Could not reach the matchmaking relay. Check your connection and try again.', relay: 'Could not reach the matchmaking relay. Check your connection and try again.', offline: 'You are offline. Online rooms need an internet connection.', noroom: 'No room with that code is open. Check the code with your host.', rtc: 'Could not connect to the host directly. One of your networks may block peer-to-peer traffic.' }[d.e] || 'Something went wrong with the connection.';
-        if (d.e === 'taken' && this.host && (this.hostTries = (this.hostTries || 0) + 1) < 3) { this.hostRoom(); break; }
+        const msg = { taken: 'That room code was taken. Try again.', timeout: 'Could not reach the matchmaking relay. Check your connection and try again.', relay: 'Could not reach the matchmaking relay. Check your connection and try again.', offline: 'You are offline. Online rooms need an internet connection.', noroom: 'No room with that code is open. Check the code with your host.', rtc: 'Could not connect to the host directly. One of your networks may block peer-to-peer traffic.', busy: 'The LASSO server is full right now. Try again in a minute.' }[d.e] || 'Something went wrong with the connection.';
+        if (d.e === 'taken' && this.host && (this.hostTries = (this.hostTries || 0) + 1) < 3) { this.hostP2P(); break; }
         // can't reach the matchmaking relay at all: play the room with bots instead of showing an error
-        if ((d.e === 'offline' || d.e === 'timeout' || d.e === 'relay') && this.state !== 'play') { this.offlineRoom(); break; }
+        if ((d.e === 'offline' || d.e === 'timeout' || d.e === 'relay') && this.host && this.state !== 'play') { this.offlineRoom(); break; }
         UI.closeModal(); UI.toast(msg, '', null, true); this.leaveNet(); if (this.state !== 'play') UI.go('friends');
         break;
       }
@@ -498,25 +513,28 @@ const Game = {
         }
       } else if (e.type === 'gold' && me && e.pid === me.pid) { Haptics.buzz(10); if (this.clientStats) this.clientStats.gold = (this.clientStats.gold || 0) + e.n; }
       else if (e.type === 'capture' && me && e.pid === me.pid && !e.small) { Haptics.buzz(e.n > 300 ? 25 : 12); if (this.clientStats) { this.clientStats.captures++; } }
-      else if (e.type === 'spawn' && me && e.pid === me.pid && this.state === 'play' && this.world.time > 1) HUD.say('Go!', '', 900);
+      else if (e.type === 'spawn' && me && e.pid === me.pid && this.state === 'play' && this.world.time > 1) HUD.say(e.back ? 'Back in!' : 'Go!', '', 900);
+      else if (e.type === 'bench' || (e.type === 'spawn' && e.back)) {
+        const p = w.players[e.pid - 1];
+        if (p && p !== me && p.human) HUD.feed(e.type === 'bench' ? `<b>${HUD.esc(p.name)}</b> stepped away` : `<b>${HUD.esc(p.name)}</b> is back`);
+      }
       else if (e.type === 'over' && this.net !== 'client') this.endT = 1.2;
     }
   },
 
   simTick() {
-    const w = this.world, me = this.me;
-    if (me && me.alive) {
+    const w = this.world, me = this.me, R = this.net === 'host' && this.host ? this.host.room : null;
+    if (me && me.alive && !this.netPaused) {
       const v = this.renderer.view;
       const head = v ? { x: me.x * v.z + v.ox, y: me.y * v.z + v.oy } : null;
       const inp = this.input.sample(me.angle, head, C.TICK);
       me.target = inp.target; if (inp.ability) me.wantAbility = true;
     } else this.input.sample(0, null, C.TICK);
-    w.step();
-    const ev = w.events; w.events = [];
+    let ev;
+    if (R) { ev = R.step(); if (!ev) return; } // null: paused, or everyone stepped away
+    else { w.step(); ev = w.events; w.events = []; w.changes.length = 0; }
     this.renderer.onEvents(ev, w, me ? me.pid : 0, Sound);
     this.handleEvents(ev);
-    if (this.net === 'host' && this.host) this.host.afterTick(w, ev);
-    else w.changes.length = 0;
   },
 
   frame(now) {
@@ -525,7 +543,7 @@ const Game = {
     this.last = now;
     this.frameAvg = lerp(this.frameAvg, dt * 1000, 0.05);
     this.autoTune(dt);
-    this.stepArenas(dt);
+    if (!(this.net && (this.state === 'play' || this.state === 'results'))) this.stepArenas(dt);
     const w = this.world;
     if (!w) return;
     if (this.state === 'menu') {
@@ -573,6 +591,7 @@ const Game = {
     if (!cl || !w) return;
     this.acc += dt;
     let n = 0;
+    if (this.netPaused) this.acc = 0;
     while (this.acc >= C.TICK && n++ < 8) {
       this.acc -= C.TICK;
       const v = this.renderer.view;
@@ -592,8 +611,9 @@ const Game = {
   endHosted() {
     const w = this.world, H = this.host;
     if (!w.result) w.finish('time');
-    const sumFor = p => this.summary(w, p, { realDuration: w.time, cause: null });
-    H.end(w, sumFor);
+    if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
+    this.netPaused = null;
+    H.room.end();
     const sum = this.summary(w, this.me);
     const rep = Progress.matchEnd(sum);
     this.state = 'results'; this.touch.hidden = true; this.input.enabled = false; HUD.hide();
@@ -618,5 +638,5 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 // @dev-start (stripped from the shipped build; only build/dev has it)
-window.__lasso = { Game, Progress, UI, HUD, Sound };
+window.__lasso = { Game, Progress, UI, HUD, Sound, Online, NetClient, Room };
 // @dev-end

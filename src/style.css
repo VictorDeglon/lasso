@@ -354,3 +354,9 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 .sc-num { font-size: 12px; font-weight: 900; color: var(--ink-soft); margin-top: 4px; text-align: right; }
 .sc-note { margin: 0; font-size: 13px; line-height: 1.35; color: var(--ink-soft); }
 @media (prefers-reduced-motion: reduce) { .sc-strip { scroll-behavior: auto; } }
+/* public and saved rooms */
+.arena.pool { grid-template-columns: 34px 1fr auto; }
+.pool-star { appearance: none; border: 0; background: none; padding: 0; width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.pool-star .ico { width: 28px; height: 28px; }
+.pool-star:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lobby-where { text-align: center; margin: -4px 0 4px; font-size: 13.5px; color: var(--chalk); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }

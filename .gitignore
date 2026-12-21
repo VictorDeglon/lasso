@@ -1,3 +1,6 @@
 build/
 node_modules/
 .DS_Store
+server/sim.mjs
+server/data/
+server/logs/

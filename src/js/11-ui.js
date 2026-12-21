@@ -841,52 +841,116 @@ const UI = {
     const codeIn = h('input', { type: 'text', class: 'code-input', maxlength: '5', placeholder: 'CODE', 'aria-label': 'Room code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
     const join = () => { const c = NET.cleanCode(codeIn.value); if (c.length !== 5) return this.toast('Room codes have 5 letters'); Game.joinRoom(c); };
     codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
-    const offline = !navigator.onLine || !window.RTCPeerConnection;
-    const note = offline ? h('div', { class: 'card', style: { background: 'var(--sun)' } }, icon('wifi', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, navigator.onLine ? 'Online rooms are not available in this browser' : 'You are offline'), h('div', { class: 't2' }, 'Phones next to you can still play together with a nearby party. Create room starts a match with bots in every seat.'))) : null;
+    const offline = navigator.onLine === false;
+    const status = h('div');
+    const list = h('div', { class: 'panel arenas pools', 'aria-live': 'off' });
+    const saved = h('div');
+    const modeName = id => MODES[id] ? MODES[id].name : '';
+    const mapName = id => id === 'random' ? 'a random map' : (MAPS.find(m => m.id === id) || { name: 'a mystery map' }).name;
+    const star = (code, name) => {
+      const on = Progress.isSaved(code);
+      return h('button', { class: 'pool-star', 'aria-pressed': String(on), 'aria-label': on ? `Remove ${name} from saved rooms` : `Save ${name}`, onclick: e => { e.stopPropagation(); Progress.saveRoom(code, name, !Progress.S.pools.some(p => p.code === code)); draw(); } }, icon(on ? 'star' : 'starOff'));
+    };
+    const row = r => h('div', { class: 'arena pool' },
+      star(r.code, r.name),
+      h('div', { class: 'grow' }, h('div', { class: 't1' }, r.name || `Room ${r.code}`, r.pool ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, 'Always on') : null),
+        h('div', { class: 't2' }, r.pool ? (r.players ? `Arena rounds, back to back. ${r.players} of ${r.max || 8} people, bots in the other seats.` : 'Nobody in yet. Join and the bots start up around you.')
+          : `${modeName(r.mode)} on ${mapName(r.map)}. ${r.players} of ${r.max || 8} people${r.bots ? ' plus bots' : ''}, ${r.state === 'playing' ? 'playing now' : 'in the lobby'}.`)),
+      h('button', { class: 'btn btn--small btn--sun', disabled: r.players >= (r.max || 8), onclick: () => Game.joinRoom(r.code) }, r.players >= (r.max || 8) ? 'Full' : 'Join'));
+    const draw = () => {
+      if (!list.isConnected && list.dataset.drawn) return;
+      list.dataset.drawn = '1';
+      const st = Online.state;
+      status.replaceChildren(st === 'open' || st === 'connecting' || st === 'idle' ? '' : h('div', { class: 'card', style: { background: 'var(--sun)' } }, icon('wifi', 'ico ico--lg'), h('div', { class: 'grow' },
+        h('div', { class: 't1' }, offline ? 'You are offline' : Online.why === 'version' ? 'This copy of LASSO is out of date' : 'The LASSO server is out of reach'),
+        h('div', { class: 't2' }, offline ? 'Phones next to you can still play together with a nearby party. Create room starts a match with bots in every seat.'
+          : Online.why === 'version' ? 'Refresh the page (or download the offline file again) to play in online rooms. Until then, rooms are hosted on your device.'
+            : 'Rooms are hosted on your device instead, peer to peer, and public rooms are off until the server is back.')),
+        offline ? null : h('button', { class: 'btn btn--small', onclick: () => { Online.why = ''; Online.connect().then(() => Online.watch(true)); draw(); } }, icon('refresh'), 'Retry')));
+      const rooms = Online.rooms;
+      if (st === 'open') list.replaceChildren(...(rooms.length ? rooms.map(row) : [h('div', { class: 'arena' }, h('b', { class: 'n' }, icon('users')), h('div', { class: 'grow' }, h('div', { class: 't1' }, 'No public rooms right now'), h('div', { class: 't2' }, 'Host one below and switch it to Public.')))]));
+      else list.replaceChildren(h('div', { class: 'arena' }, h('b', { class: 'n' }, icon('wifi')), h('div', { class: 'grow' }, h('div', { class: 't1' }, st === 'connecting' || st === 'idle' ? 'Looking for public rooms...' : 'Public rooms are unavailable'), h('div', { class: 't2' }, st === 'connecting' || st === 'idle' ? 'Reaching the LASSO server' : 'They need the LASSO server.'))));
+      // saved rooms: the ones you starred and the ones you opened yourself
+      const mine = S.myRooms.map(r => ({ code: r.code, name: r.name, mine: r.token })), starred = S.pools.filter(p => !mine.some(m => m.code === p.code)).map(p => ({ code: p.code, name: p.name }));
+      const all = mine.concat(starred);
+      saved.replaceChildren(...(all.length ? [h('h2', { class: 'h3' }, 'Saved rooms'), h('div', { class: 'panel arenas pools' }, all.map(r => {
+        const pk = Online.peeks.get(r.code), live = pk && pk.open;
+        return h('div', { class: 'arena pool' },
+          r.mine ? h('b', { class: 'n' }, icon('crown')) : star(r.code, r.name),
+          h('div', { class: 'grow' }, h('div', { class: 't1' }, r.name || `Room ${r.code}`, h('span', { class: 'tag', style: { marginLeft: '8px' } }, r.code)),
+            h('div', { class: 't2' }, st !== 'open' ? 'Needs the LASSO server' : !pk ? 'Checking...' : live ? `Open now: ${pk.players} of ${pk.max || 8} people` : pk.known ? (r.mine ? 'Asleep. Opening it wakes it up with you in charge.' : 'Asleep. Joining wakes it up.') : 'This room is gone')),
+          st !== 'open' || (pk && !pk.known && !live) ? h('button', { class: 'btn btn--small', onclick: () => { Progress.forgetRoom(r.code); draw(); } }, 'Forget')
+            : h('button', { class: 'btn btn--small btn--sun', onclick: () => r.mine ? Game.hostRoom({ keep: r.mine, pub: true, name: r.name }) : Game.joinRoom(r.code) }, r.mine ? 'Open' : 'Join'));
+      }))] : []));
+    };
+    // host a room: private (code only) or public (listed for everyone)
+    const hostOpt = { pub: false };
+    const nameIn = h('input', { type: 'text', maxlength: '22', placeholder: `${Game.playerName()}'s room`, 'aria-label': 'Room name', autocomplete: 'off', spellcheck: 'false' });
+    const nameField = h('label', { class: 'field', hidden: true }, 'Room name (everyone sees it)', nameIn);
+    const vis = h('div', { class: 'seg' });
+    const drawVis = () => vis.replaceChildren(...[[false, 'Private: code only'], [true, 'Public: listed']].map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(hostOpt.pub === v), onclick: () => { hostOpt.pub = v; nameField.hidden = !v; drawVis(); } }, l)));
+    drawVis();
+    const create = () => {
+      let name = '';
+      if (hostOpt.pub) { name = cleanRoomName(nameIn.value || `${Game.playerName()}'s room`); if (!name) return this.toast('Pick a different room name'); }
+      Game.hostRoom({ pub: hostOpt.pub, name });
+    };
     const nearby = h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Nearby party'),
       h('p', { class: 'muted', style: { margin: 0 } }, 'No internet needed, even in airplane mode. Keep Wi-Fi on and share one Wi-Fi network or a phone hotspot. The captain shows a code, each friend scans it and shows a reply, the captain scans that, and bots fill the empty seats.'),
       h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', onclick: () => Game.partyCaptain() }, icon('crown'), 'Be the captain'), h('button', { class: 'btn', onclick: () => this.partyJoinModal() }, icon('camera'), 'Join a captain')));
-    this.page('Play with friends', [h('p', { class: 'lead' }, 'Start a room and share the code. Friends join from the website, from their phone or from the offline file, as long as they are online. Your device hosts the match and runs the bots. With no connection, bots take the other seats.'), note,
-      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Join a room'), h('label', { class: 'field' }, codeIn), h('button', { class: 'btn btn--sun btn--wide', onclick: join }, 'Join')),
-      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Host a room'), h('p', { class: 'muted', style: { margin: 0 } }, 'Up to 8 players plus bots. Keep this tab open while you host.'), h('button', { class: 'btn btn--sky btn--wide', onclick: () => Game.hostRoom() }, icon('users'), 'Create room')),
+    const scr = this.page('Play with friends', [h('p', { class: 'lead' }, 'Rooms run on the LASSO server, so friends can join from any network: the website, a phone, or the offline file. Public rooms show up here for everyone.'), status,
+      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Join with a code'), h('label', { class: 'field' }, codeIn), h('button', { class: 'btn btn--sun btn--wide', onclick: join }, 'Join')),
+      h('h2', { class: 'h3' }, 'Public rooms'), list, saved,
+      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Host a room'), h('p', { class: 'muted', style: { margin: 0 } }, 'Up to 8 people plus bots. You pick the game and start it.'), vis, nameField, h('button', { class: 'btn btn--sky btn--wide', onclick: create }, icon('users'), 'Create room')),
       nearby,
     ]);
-    void S;
+    draw();
+    // live list while this screen is open
+    const off = Online.on(type => { if (!list.isConnected) { off(); Online.watch(false); return; } if (type === 'state' && Online.state === 'open') Online.peek(S.myRooms.map(r => r.code).concat(S.pools.map(p => p.code))); draw(); });
+    if (!offline) Online.watch(true);
+    const iv = setInterval(() => { if (!list.isConnected) { clearInterval(iv); off(); Online.watch(false); return; } if (Online.state === 'open') Online.peek(S.myRooms.map(r => r.code).concat(S.pools.map(p => p.code))); }, 8000);
+    if (Online.state === 'open') Online.peek(S.myRooms.map(r => r.code).concat(S.pools.map(p => p.code)));
+    return scr;
   },
-  lobby(info) {
-    const host = !!Game.host, L = info || {};
-    const settings = host ? Game.host.settings : (L.settings || {});
-    const players = host ? Game.host.roster() : (L.players || []);
-    const code = host ? Game.host.code : Game.client ? Game.client.code : '';
-    const link = location.protocol.startsWith('http') ? `${location.origin}${location.pathname}?room=${code}` : '';
+  lobby() {
+    const L = Game.roomInfo();
+    if (!L) return this.go('friends');
+    const boss = !!L.boss, near = !!L.near, settings = L.settings || {}, players = L.players || [], code = L.code || '';
+    const meId = Game.client ? Game.client.me : null;
+    const link = code && !near && location.protocol.startsWith('http') ? `${location.origin}${location.pathname}?room=${code}` : '';
     const share = async () => {
       const text = `Join my LASSO room: ${code}`;
       if (navigator.share && link) { try { await navigator.share({ title: 'LASSO', text, url: link }); return; } catch (e) { /* cancelled */ } }
       try { await navigator.clipboard.writeText(link || code); this.toast(link ? 'Invite link copied' : 'Room code copied', 'sun', 'check'); } catch (e) { this.toast(code); }
     };
-    const plist = h('div', { class: 'plist' }, players.map(p => h('div', { class: 'card' }, SkinArt.preview(SKIN[p.skin] || SKIN['c-0'], 40), h('div', { class: 'grow' }, h('div', { class: 't1' }, p.name, p.host ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, (host ? Game.host.local : Game.client && !Game.client.code) ? 'Captain' : 'Host') : null), h('div', { class: 't2' }, `Level ${p.level}${p.verified ? '' : ', unverified save'}${p.ping ? `, ${p.ping} ms` : ''}`)),
-      host && !p.host ? h('button', { class: 'btn btn--small', onclick: () => { const c = Game.host.clients.get(p.id); if (c) Game.host.kick(c, 'kicked'); } }, 'Kick') : null)));
+    const bossWord = near ? 'Captain' : 'Host';
+    const plist = h('div', { class: 'plist' }, players.map(p => h('div', { class: 'card' }, SkinArt.preview(SKIN[p.skin] || SKIN['c-0'], 40),
+      h('div', { class: 'grow' }, h('div', { class: 't1' }, p.name, p.host ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, bossWord) : null, p.id && p.id === meId ? h('span', { class: 'tag', style: { marginLeft: '8px', background: 'var(--sun)' } }, 'You') : null),
+        h('div', { class: 't2' }, `Level ${p.level}${p.verified ? '' : ', unverified save'}${p.ping ? `, ${p.ping} ms` : ''}${p.away ? ', stepped away' : ''}`)),
+      boss && !p.host && p.id && p.id !== meId ? h('button', { class: 'btn btn--small', onclick: () => Game.roomKick(p.id) }, 'Kick') : null)));
     const set = [];
-    if (host) {
+    if (boss && !L.pool) {
       const s = settings;
-      const seg = (label, key, opts) => h('div', { class: 'field' }, label, h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(s[key] === v), onclick: () => { s[key] = v; Game.host.broadcastLobby(); this.lobby(); } }, l))));
+      const seg = (label, key, opts) => h('div', { class: 'field' }, label, h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(s[key] === v), onclick: () => Game.roomSet(key, v) }, l))));
       set.push(seg('Mode', 'mode', MODE_ORDER.filter(m => m !== 'duel' && m !== 'arena').map(m => [m, MODES[m].name])),
         seg('Map', 'map', MAPS.filter(m => Progress.mapUnlocked(m)).map(m => [m.id, m.name]).concat([['random', 'Random']])),
         seg('Bots', 'bots', [[0, 'None'], [4, '4'], [8, '8'], [12, '12'], [16, '16']]),
         seg('Fair play', 'fair', [[true, 'On: no perks, everyone dashes'], [false, 'Off: perks and abilities']]));
     }
-    const nearP = host ? Game.host.local : Game.client && !Game.client.code, boss = nearP ? 'captain' : 'host';
-    const status = host ? null : h('p', { class: 'lead' }, L.state === 'playing' ? 'A match is running. You will drop in on the next tick.' : `Waiting for the ${boss}. ${MODES[settings.mode] ? MODES[settings.mode].name : ''} on ${(MAPS.find(m => m.id === settings.map) || { name: 'a random map' }).name}, ${settings.bots || 0} bots.`);
-    const near = host ? Game.host.local : Game.client && !Game.client.code;
+    const what = `${MODES[settings.mode] ? MODES[settings.mode].name : ''} on ${(MAPS.find(m => m.id === settings.map) || { name: 'a random map' }).name}`;
+    const status = boss && !L.pool ? null : h('p', { class: 'lead' }, L.pool ? `${what}. Rounds start by themselves, and you drop straight in.` : L.state === 'playing' ? 'A match is running. You will drop in on the next tick.' : `Waiting for the ${bossWord.toLowerCase()}. ${what}, ${settings.bots || 0} bots.`);
+    const where = near ? null : h('p', { class: 'muted lobby-where' }, L.p2p ? `Hosted on ${boss ? 'this device' : 'the host\'s device'}, peer to peer.${boss ? ' Keep LASSO open in front while you host.' : ''}` : `${L.pub ? 'Public room: listed for everyone.' : 'Private room: only people with the code can join.'} Runs on the LASSO server.`);
     const head = near ? [h('h1', { class: 'lobby-code sticker', style: { fontSize: '34px' } }, 'Nearby party'),
-      h('p', { class: 'lead', style: { textAlign: 'center' } }, host ? 'You are the captain. Add phones, pick the game, and everyone plays what you choose.' : 'Connected to the captain. They pick the game.'),
-      host ? h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.partyAddModal() }, icon('camera'), 'Add a phone') : null]
-      : [h('p', { class: 'lead', style: { textAlign: 'center' } }, 'Room code'), h('h1', { class: 'lobby-code sticker' }, code),
-        h('button', { class: 'btn btn--sun btn--wide', onclick: share }, icon('share'), link ? 'Share invite link' : 'Copy code')];
+      h('p', { class: 'lead', style: { textAlign: 'center' } }, boss ? 'You are the captain. Add phones, pick the game, and everyone plays what you choose.' : 'Connected to the captain. They pick the game.'),
+      boss ? h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.partyAddModal() }, icon('camera'), 'Add a phone') : null]
+      : [L.name ? h('p', { class: 'lead', style: { textAlign: 'center' } }, L.name) : h('p', { class: 'lead', style: { textAlign: 'center' } }, 'Room code'), h('h1', { class: 'lobby-code sticker' }, code), where,
+        h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', onclick: share }, icon('share'), link ? 'Share invite' : 'Copy code'),
+          (L.pub || L.pool) && !L.p2p ? (Progress.S.myRooms.some(r => r.code === code) ? h('button', { class: 'btn', disabled: true }, icon('crown'), 'Your saved room')
+            : h('button', { class: 'btn', 'aria-pressed': String(Progress.isSaved(code)), onclick: () => { Progress.saveRoom(code, L.name, !Progress.isSaved(code)); this.lobby(); } }, icon(Progress.isSaved(code) ? 'star' : 'starOff'), Progress.isSaved(code) ? 'Saved' : 'Save room')) : null)];
     this.page(null, [...head,
-      status, h('h2', { class: 'h3' }, `Players (${players.length} of 8)`), plist, set,
-      host ? h('button', { class: 'btn btn--sun btn--play', disabled: false, onclick: () => Game.startHosted() }, icon('play', 'ico ico--lg'), 'Start') : null,
-      h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveRoom(); this.go('friends'); } }, host ? (near ? 'End party' : 'Close room') : (near ? 'Leave party' : 'Leave room'))], { noTabs: true });
+      status, h('h2', { class: 'h3' }, `Players (${players.length} of ${L.max || 8})`), plist, set,
+      boss && !L.pool ? h('button', { class: 'btn btn--sun btn--play', disabled: L.state === 'playing', onclick: () => Game.roomStart() }, icon('play', 'ico ico--lg'), L.state === 'playing' ? 'Match running' : 'Start') : null,
+      h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveRoom(); this.go('friends'); } }, boss ? (near ? 'End party' : L.p2p ? 'Close room' : 'Leave room') : (near ? 'Leave party' : 'Leave room'))], { noTabs: true });
   },
 
   // ---------- nearby party (phone to phone) ----------
@@ -1045,7 +1109,7 @@ const UI = {
         catch (e) { return scanStep(e && e.message === 'gone' ? 'That reply belongs to an older code. Go back, let them scan your code again, then scan their new reply.' : 'That is not a reply code. Their phone shows it after scanning your code.'); }
         status.textContent = 'Connecting...';
         const iv = setInterval(() => {
-          if (!Game.host || !Game.host.clients.has(cl.id)) { clearInterval(iv); if (status.isConnected) status.textContent = 'That phone could not connect. Check you are on the same Wi-Fi or hotspot, then add it again.'; return; }
+          if (!Game.host || !Game.host.room.members.has(cl.id)) { clearInterval(iv); if (status.isConnected) status.textContent = 'That phone could not connect. Check you are on the same Wi-Fi or hotspot, then add it again.'; return; }
           if (cl.profile) {
             clearInterval(iv); if (status.isConnected) this.closeModal();
             this.toast(`${cl.profile.name} joined the party`, 'sun', 'check', true);
@@ -1195,7 +1259,7 @@ const HUD = {
     const rows = open ? rk.slice() : rk.slice(0, 5);
     if (!open && mi >= 5) rows.push(rk[mi]);
     this.board.innerHTML = '';
-    if (rk.length > 5 || w.mode.persistent) this.board.append(h('div', { class: 'bh' }, h('span', null, w.mode.persistent && game.ctx ? `Arena ${game.ctx.arena + 1}` : 'Ranking'), h('span', null, `${rk.length} ${w.mode.teams ? 'crews' : 'players'}`)));
+    if (rk.length > 5 || w.mode.persistent) this.board.append(h('div', { class: 'bh' }, h('span', null, w.mode.persistent && game.client && game.client.name ? game.client.name : w.mode.persistent && game.ctx && Number.isFinite(game.ctx.arena) ? `Arena ${game.ctx.arena + 1}` : 'Ranking'), h('span', null, `${rk.length} ${w.mode.teams ? 'crews' : 'players'}`)));
     const list = h('div', { class: 'rows' });
     rows.forEach(r => {
       const idx = rk.indexOf(r) + 1;

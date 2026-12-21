@@ -369,6 +369,12 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 .sc-num { font-size: 12px; font-weight: 900; color: var(--ink-soft); margin-top: 4px; text-align: right; }
 .sc-note { margin: 0; font-size: 13px; line-height: 1.35; color: var(--ink-soft); }
 @media (prefers-reduced-motion: reduce) { .sc-strip { scroll-behavior: auto; } }
+/* public and saved rooms */
+.arena.pool { grid-template-columns: 34px 1fr auto; }
+.pool-star { appearance: none; border: 0; background: none; padding: 0; width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.pool-star .ico { width: 28px; height: 28px; }
+.pool-star:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.lobby-where { text-align: center; margin: -4px 0 4px; font-size: 13.5px; color: var(--chalk); -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
 </style>
 </head>
 <body>
@@ -381,7 +387,7 @@ button.board { pointer-events: auto; text-align: left; font: inherit; font-weigh
 <noscript><p style="color:#fff;font:700 18px sans-serif;padding:24px">LASSO needs JavaScript turned on.</p></noscript>
 <script>(() => {
 'use strict';
-const VERSION = "1.2.1";
+const VERSION = "1.3.0";
 // ---- 00-util.js ----
 // ---------- math, random, color, time helpers (no DOM) ----------
 const TAU = Math.PI * 2;
@@ -489,8 +495,9 @@ const C = {
   TRAIL_W: 0.95,      // drawn trail width (cells)
   WIND: 5.5,          // jetstream push (cells/second)
   NET_HZ: 20,
-  PROTOCOL: 4,
+  PROTOCOL: 5,
 };
+const MAX_LEVEL = 60;
 
 const SOLID_WALL = 1, SOLID_HOLE = 2;
 const FLOOR_ICE = 1, FLOOR_MUD = 2, FLOOR_BOOST = 3;
@@ -1192,6 +1199,7 @@ class World {
   }
   removePlayer(p) {
     if (!p || p.gone) return;
+    if (p.benched) { p.benched = false; p.alive = true; }
     if (p.alive) this.kill(p, null, 'left');
     p.gone = true; p.alive = false;
     this.factions[p.fid].members--;
@@ -1537,6 +1545,7 @@ class World {
   // the land cell p is attached to: where they stand, or where they last left their land
   anchorOf(p) {
     const w = this.w, own = this.owner, hi = p.cy * w + p.cx;
+    if (p.benched) { const b = p.benchCell; return b >= 0 && own[b] === p.fid ? b : this.nearestOwn(p.fid, b >= 0 ? b : hi); }
     if (!p.outside && own[hi] === p.fid) return hi;
     if (p.lastIn >= 0 && own[p.lastIn] === p.fid) return p.lastIn;
     return this.nearestOwn(p.fid, p.lastIn >= 0 ? p.lastIn : hi);
@@ -1571,7 +1580,7 @@ class World {
     if (!f || f.count <= 0 || f.maxX < 0) return;
     const w = this.w, own = this.owner, st = this.stamp;
     const anchors = [];
-    for (const p of this.players) if (p && p.alive && !p.gone && p.fid === fid) anchors.push(this.anchorOf(p));
+    for (const p of this.players) if (p && (p.alive || p.benched) && !p.gone && p.fid === fid) anchors.push(this.anchorOf(p));
     let gen = this.nextGen();
     if (!anchors.some(a => a >= 0)) {
       // nobody on this land right now (a crew between lives): keep its biggest piece
@@ -1615,7 +1624,7 @@ class World {
     // standing in it (or set out from it), since that is their home, not a scrap.
     const home = new Set();
     for (const p of this.players) {
-      if (!p || !p.alive || p.fid === fid) continue;
+      if (!p || !(p.alive || p.benched) || p.gone || p.fid === fid) continue;
       const a = this.anchorOf(p);
       if (a >= 0 && st[a] !== gen) { const ax = a % w, ay = (a - ax) / w; if (ax > minX && ax < maxX && ay > minY && ay < maxY) home.add(own[a]); }
     }
@@ -1637,6 +1646,57 @@ class World {
       const i = q.cy * w + q.cx;
       if (own[i] === fid) { q.outside = true; q.trailPts.length = 0; q.trailPts.push(q.x, q.y); q.trailVer++; this.addTrail(q, i); }
     }
+  }
+
+  // Stepping away from a match with other people in it: the player and their trail leave the field (no
+  // death, the land stays), and they come back where that trail set out from: the edge of their land.
+  bench(p) {
+    if (!p || p.gone || p.benched) return false;
+    p.benched = true; p.benchT = this.time;
+    if (p.alive) {
+      const bx = p.outside && p.trailPts.length >= 2 ? p.trailPts[0] : p.x, by = p.outside && p.trailPts.length >= 2 ? p.trailPts[1] : p.y;
+      const cx = clamp(Math.floor(bx), 0, this.w - 1), cy = clamp(Math.floor(by), 0, this.h - 1);
+      p.benchCell = cy * this.w + cx; p.benchXY = { x: bx, y: by };
+      for (const i of p.trailCells) if (this.trail[i] === p.pid) this.trail[i] = 0;
+      p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++; p.outside = false;
+      p.alive = false; p.benchRespawn = 0;
+      this.events.push({ type: 'bench', pid: p.pid, x: p.x, y: p.y, color: p.color });
+    } else { p.benchCell = -1; p.benchXY = null; p.benchRespawn = p.respawnT; }
+    p.respawnT = -1;
+    return true;
+  }
+  unbench(p) {
+    if (!p || p.gone || !p.benched) return false;
+    p.benched = false;
+    const back = p.benchXY ? this.returnSpot(p) : null;
+    if (back) this.place(p, back);
+    else p.respawnT = p.benchRespawn < 0 ? -1 : Math.max(0.05, p.benchRespawn); // was between lives, or lost all their land: a normal spawn
+    p.benchXY = null; p.benchCell = -1;
+    return true;
+  }
+  // where a benched player comes back: the spot their trail left from if it is still theirs, else the
+  // nearest cell of their land; null when they have none left
+  returnSpot(p) {
+    const w = this.w, own = this.owner, b = p.benchCell;
+    if (b >= 0 && own[b] === p.fid) return { x: clamp(p.benchXY.x, b % w + 0.05, b % w + 0.95), y: clamp(p.benchXY.y, ((b / w) | 0) + 0.05, ((b / w) | 0) + 0.95) };
+    const f = this.factions[p.fid]; if (!f || f.count <= 0) return null;
+    const j = this.nearestOwn(p.fid, b >= 0 ? b : 0);
+    return j >= 0 ? { x: j % w + 0.5, y: ((j / w) | 0) + 0.5 } : null;
+  }
+  // back on the field without claiming anything, facing into their land, with a moment of protection
+  place(p, pos) {
+    const f = this.factions[p.fid];
+    const ang = f && f.maxX >= 0 ? Math.atan2((f.minY + f.maxY + 1) / 2 - pos.y, (f.minX + f.maxX + 1) / 2 - pos.x) : this.rng.range(-Math.PI, Math.PI);
+    p.x = p.px = pos.x; p.y = p.py = pos.y;
+    p.angle = p.target = isFinite(ang) ? ang : 0;
+    p.vx = Math.cos(p.angle) * C.SPEED * 0.5; p.vy = Math.sin(p.angle) * C.SPEED * 0.5;
+    p.ex = p.ey = 0; p.alive = true; p.outside = false; p.stormT = 0; p.respawnT = 0;
+    p.trailCells.length = 0; p.trailPts.length = 0; p.trailVer++;
+    for (const k in p.fx) p.fx[k] = 0;
+    p.fx.aegis = 1.5;
+    p.cx = Math.floor(p.x); p.cy = Math.floor(p.y); p.lastIn = p.cy * this.w + p.cx;
+    p.brain = null;
+    this.events.push({ type: 'spawn', pid: p.pid, back: 1 });
   }
 
   kill(v, killer, cause) {
@@ -1727,7 +1787,8 @@ class World {
       for (const p of this.players) {
         if (!p || p.gone) continue;
         const f = this.factions[p.fid];
-        out.push({ pid: p.pid, fid: p.fid, name: p.name, color: p.color, count: p.alive ? f.count : 0, pct: p.alive ? f.count / this.claimable : 0, alive: p.alive, human: p.human, nemesis: p.nemesis });
+        const up = p.alive || p.benched;
+        out.push({ pid: p.pid, fid: p.fid, name: p.name, color: p.color, count: up ? f.count : 0, pct: up ? f.count / this.claimable : 0, alive: up, human: p.human, nemesis: p.nemesis, away: p.benched ? 1 : 0 });
       }
     }
     out.sort((a, b) => b.count - a.count || (b.alive - a.alive));
@@ -1865,6 +1926,8 @@ class World {
     }
     // swallowed by the storm
     for (const p of this.players) if (p && p.alive && this.factions[p.fid].count <= 0) this.kill(p, null, 'storm');
+    // stepped away and the storm took every cell they had: they are out like anyone else
+    for (const p of this.players) if (p && p.benched && !p.gone && this.factions[p.fid].count <= 0) { p.benched = false; p.alive = true; this.kill(p, null, 'storm'); }
   }
 
   checkEnd(dt) {
@@ -1886,10 +1949,10 @@ class World {
     }
     if (this.objective && this.objective.check) { const r = this.objective.check(this); if (r) end = r; }
     if (!end && humans.length && !this.humanRespawn && !m.respawn) {
-      if (humans.every(p => !p.alive && p.respawnT < 0)) end = 'dead';
+      if (humans.every(p => !p.alive && !p.benched && p.respawnT < 0)) end = 'dead';
     }
     if (!end && (m.id === 'royale' || m.id === 'duel')) {
-      const alive = ps.filter(p => p.alive);
+      const alive = ps.filter(p => p.alive || p.benched);
       if (alive.length <= 1 && ps.length > 1) end = 'last';
     }
     if (end) this.finish(end);
@@ -1901,7 +1964,7 @@ class World {
     const rk = this.ranking();
     let order;
     if (this.mode.id === 'royale') {
-      const alive = this.players.filter(p => p && !p.gone && p.alive).sort((a, b) => this.factions[b.fid].count - this.factions[a.fid].count).map(p => p.pid);
+      const alive = this.players.filter(p => p && !p.gone && (p.alive || p.benched)).sort((a, b) => this.factions[b.fid].count - this.factions[a.fid].count).map(p => p.pid);
       order = alive.concat(this.deathOrder.slice().reverse().filter((v, i, a) => a.indexOf(v) === i && !alive.includes(v)));
     } else order = rk.filter(r => r.pid).map(r => r.pid);
     this.result = { reason, ranking: rk, order, winnerTeam: this.mode.teams ? rk[0].team : -1, winner: this.winner || 0 };
@@ -2235,6 +2298,690 @@ const Bots = {
   },
 };
 
+// ---- 04n-room.js ----
+// ---------- rooms: the authoritative match logic every kind of room shares (no DOM) ----------
+// A Room runs one match and the lobby around it. The LASSO server runs public pools and online rooms with
+// it; a browser runs one when it hosts peer to peer (when the server can't be reached, and nearby parties).
+// The owner supplies the transport: io.send(member, text), io.buffered(member) (bytes still queued on that
+// link) and io.close(member). Members only ever send steering, an ability press and a few requests; every
+// field is checked here before it touches the world.
+
+const EMOTES = ['GG', 'Nice loop!', 'Oops', 'Come at me', 'Truce?', 'Run!'];
+const BAD_WORDS = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'fag', 'retard', 'whore', 'slut', 'dick', 'pussy', 'cock', 'nazi', 'hitler', 'rape'];
+function cleanName(s) {
+  let n = String(s || '').replace(/[^\p{L}\p{N} _.\-!?']/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  const low = n.toLowerCase().replace(/[^a-z]/g, '');
+  if (!n || BAD_WORDS.some(w => low.includes(w))) n = 'Player' + Math.floor(Math.random() * 900 + 100);
+  return n;
+}
+// public room names show up on strangers' screens: same filter, a little longer, and no fallback name
+function cleanRoomName(s) {
+  const n = String(s || '').replace(/[^\p{L}\p{N} _.\-!?'&]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 22);
+  const low = n.toLowerCase().replace(/[^a-z]/g, '');
+  return !n || BAD_WORDS.some(w => low.includes(w)) ? '' : n;
+}
+
+function skinColor(s) {
+  if (!s) return PALETTE[0];
+  if (s.land) return s.land;
+  const [r, g, b] = hexToRgb(s.a), lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum < 0.18) return s.b; // very dark skins paint their land in their accent colour
+  if (lum > 0.93) return s.b;
+  return s.a;
+}
+
+// ----- compact encoding shared by every host and client -----
+const Wire = {
+  FLAG: { alive: 1, outside: 2, aegis: 4, frost: 8, surge: 16, dash: 32, star: 64, boost: 128, storm: 256 },
+  flags(p) {
+    const F = this.FLAG; let f = 0;
+    if (p.alive) f |= F.alive; if (p.outside) f |= F.outside; if (p.fx.aegis > 0) f |= F.aegis; if (p.fx.frost > 0) f |= F.frost;
+    if (p.fx.surge > 0) f |= F.surge; if (p.fx.dash > 0) f |= F.dash; if (p.fx.star > 0) f |= F.star; if (p.fx.boost > 0) f |= F.boost; if (p.stormT > 0) f |= F.storm;
+    return f;
+  },
+  pts(arr, from) { const o = []; for (let i = from; i < arr.length; i++) { const v = arr[i]; o.push(v !== v ? -999999 : Math.round(v * 100)); } return o; },
+  unpts(o, into) { for (const v of o) into.push(v === -999999 ? NaN : v / 100); },
+  runs(world) {
+    const ch = world.changes; if (!ch.length) return null;
+    const idx = Array.from(new Set(ch)).sort((a, b) => a - b), out = [];
+    let s = idx[0], len = 1, o = world.owner[s];
+    for (let k = 1; k < idx.length; k++) {
+      const i = idx[k], v = world.owner[i];
+      if (i === s + len && v === o) len++;
+      else { out.push(s, len, o); s = i; len = 1; o = v; }
+    }
+    out.push(s, len, o);
+    return out;
+  },
+  rle(arr) { const out = []; let v = arr[0], n = 1; for (let i = 1; i < arr.length; i++) { if (arr[i] === v) n++; else { out.push(v, n); v = arr[i]; n = 1; } } out.push(v, n); return out; },
+  unrle(r, into) { let k = 0; for (let i = 0; i < r.length; i += 2) { into.fill(r[i], k, k + r[i + 1]); k += r[i + 1]; } },
+  ev(e) {
+    const o = Object.assign({}, e);
+    for (const k of ['x', 'y', 'tx', 'ty']) if (typeof o[k] === 'number') o[k] = Math.round(o[k] * 10) / 10;
+    if (typeof o.pct === 'number') o.pct = Math.round(o.pct * 1e4) / 1e4;
+    return o;
+  },
+  pu(world) { return world.powerups.map(u => [u.id, u.type, Math.round(u.x * 10), Math.round(u.y * 10)]); },
+  meta(world) {
+    return {
+      t: 'meta',
+      fac: world.factions.slice(1).map(f => [f.fid, f.color, f.name, f.skin]),
+      pl: world.players.map(p => p && !p.gone ? [p.pid, p.name, p.color, p.skin, p.trailFx, p.title || '', (p.human ? 1 : 0) | (p.nemesis ? 2 : 0) | (p.benched ? 4 : 0), p.team, p.deathFx || 'pop', p.fid] : null).filter(Boolean),
+    };
+  },
+};
+
+const ROOM = {
+  MAX: 8,              // people in one room
+  BACKLOG: 48 * 1024,  // bytes waiting on a link before its snapshots hold off and it gets one catch-up instead
+  RING: 40,            // snapshot windows (2 s) kept so a member who fell behind can be caught up with deltas
+  HOLD_S: 30,          // a dropped connection keeps its seat (off the field) this long
+  BOT_STEPS: [0, 4, 8, 12, 16],
+};
+const MP_TIERS = [['rookie', 2], ['pro', 5], ['elite', 3]];
+
+function randomToken(n = 12) {
+  const g = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+  const a = new Uint8Array(n);
+  if (g && g.getRandomValues) g.getRandomValues(a); else for (let i = 0; i < n; i++) a[i] = Math.random() * 256 | 0;
+  return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+function pickTier(rng, weights) { return rng.weighted(weights.map(([k, w]) => ({ k, w }))).k; }
+
+// A bot's look and brain for a given tier. avoidColor keeps it from wearing a colour close to yours.
+function botSpecFor(world, rng, tier, forced, avoidColor) {
+  if (forced && forced.tier) tier = forced.tier;
+  const live = world.players.filter(p => p && !p.gone && p.alive);
+  const used = new Set(live.map(p => p.name));
+  let name = rng.pick(BOT_NAMES); for (let t = 0; t < 10 && used.has(name); t++) name = rng.pick(BOT_NAMES);
+  const rar = { rookie: ['common', 'common', 'rare'], pro: ['common', 'rare', 'rare', 'epic'], elite: ['rare', 'epic', 'epic', 'legendary'], warlord: ['epic', 'legendary', 'mythic'] }[tier] || ['common', 'rare'];
+  const r = rng.pick(rar);
+  const usedCols = live.map(p => p.color);
+  let skin = null;
+  for (let t = 0; t < 12; t++) {
+    const cand = rng.pick(SKINS.filter(s => s.rarity === r && !s.earned));
+    const col = skinColor(cand);
+    const close = (c) => { const A = hexToRgb(c), B = hexToRgb(col); return Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1]) + Math.abs(A[2] - B[2]) < 70; };
+    skin = cand;
+    if ((!avoidColor || !close(avoidColor)) && !usedCols.some(close)) break;
+  }
+  const trailFx = tier === 'rookie' ? 'none' : rng.chance(tier === 'pro' ? 0.25 : 0.6) ? rng.pick(TRAILS.filter(t => !t.sig)).id : 'none';
+  const abilities = Object.keys(ABILITIES).filter(id => tier !== 'rookie' || id === 'dash');
+  const spec = { name, color: skinColor(skin), skin: skin.id, trailFx, tier, personality: rng.pick(Object.keys(PERSONALITIES)), ability: rng.pick(abilities), deathFx: rng.pick(DEATHFX).id, isBot: true };
+  return Object.assign(spec, forced || {});
+}
+
+// Team bots: every third one is a step up, so even early crews mix rookies with a veteran or two.
+function fillTeamBots(world, rng, count, pick, spec) {
+  const order = ['rookie', 'pro', 'elite', 'warlord'];
+  const tiers = Array.from({ length: count }, (_, i) => { const k = pick(); return i % 3 === 0 ? order[Math.min(order.indexOf(k) + 1, 3)] : k; })
+    .sort((a, b) => order.indexOf(b) - order.indexOf(a));
+  const roles = ['hunter', 'turtle', 'greedy', 'balanced', 'chaotic'];
+  for (let i = 0; i < count; i++) {
+    const team = world.smallestTeam();
+    const size = world.players.filter(p => p && !p.gone && p.team === team && p.isBot).length;
+    world.addPlayer(spec({ team, tier: tiers[i], personality: roles[size % roles.length] }));
+  }
+}
+
+// What a player's match came to, for the results screen and the progression rewards.
+function matchSummary(w, p, extra = {}) {
+  const f = w.factions[p.fid], finalPct = p.alive ? f.count / w.claimable : 0;
+  const rk = w.ranking(), res = w.result || { reason: 'quit', order: [] };
+  let place;
+  if (w.mode.teams) place = rk.findIndex(r => r.team === p.team) + 1;
+  else if (w.modeId === 'royale') place = (res.order.indexOf(p.pid) + 1) || rk.length;
+  else if ((w.modeId === 'classic' || w.mode.persistent) && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
+  else place = rk.findIndex(r => r.pid === p.pid) + 1 || rk.length;
+  let won = false;
+  if (w.result) {
+    if (w.mode.persistent) won = res.winner === p.pid;
+    else if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
+    else if (w.modeId === 'royale') won = res.order[0] === p.pid && p.alive;
+    else if (w.mode.teams) won = res.winnerTeam === p.team;
+    else if (w.modeId === 'duel') won = res.reason === 'last' ? p.alive : place === 1 && finalPct > 0;
+    else won = place === 1 && finalPct > 0;
+  }
+  const st = p.stats;
+  return Object.assign({
+    mode: w.modeId, theme: w.map.def.theme, mapId: null,
+    pct: Math.max(st.maxPct, finalPct), finalPct, gold: st.gold || 0, mapType: w.map.type, kills: st.kills, captures: st.captures, cells: st.cells, powerups: st.powerups, abilities: st.abilities,
+    combo: st.bestCombo, life: Math.max(st.longestLife, p.alive ? w.time - st.lifeStart : 0), place, players: rk.length, won, reason: res.reason,
+    died: !p.alive, cause: null, killedBy: st.killedBy, duration: p.joinT != null ? w.time - p.joinT : w.time,
+    arena: 0, arenaWinner: w.mode.persistent && res.winner && res.winner !== p.pid ? (w.players[res.winner - 1] || {}).name : null, realDuration: w.time,
+    multiplayer: true, score: st.score, team: p.team,
+  }, extra);
+}
+
+class Room {
+  // o: { code, io, name, isPublic, pool, settings, local, botCfg, tiers, botSpec, max, now, token, auto, on }
+  //   local: the browser hosting it, { profile() -> {name, skin, level, verified}, addTo(world) -> player }
+  //   auto:  the room ends and (as a pool) restarts its own rounds; a browser host drives that itself
+  //   on:    change(), left(name, why), emote(pid, id), pause(state), kicked(member), ended()
+  constructor(o) {
+    this.code = o.code || null; this.io = o.io; this.on = o.on || {};
+    this.name = o.name || ''; this.isPublic = !!o.isPublic; this.pool = !!o.pool; this.auto = !!o.auto;
+    this.local = o.local || null;
+    this.settings = Room.cleanSettings(o.settings, { mode: 'blitz', map: 'random', bots: 8, fair: true }, this.pool);
+    this.botCfg = o.botCfg || botConfig({});
+    this.tiers = o.tiers || MP_TIERS;
+    this.botSpec = o.botSpec || ((w, rng, forced) => botSpecFor(w, rng, pickTier(rng, this.tiers), forced));
+    this.max = o.max || ROOM.MAX;
+    this.now = o.now || (() => performance.now());
+    this.token = o.token || randomToken;
+    this.members = new Map(); this.held = new Map();
+    this.state = 'lobby'; this.world = null; this.paused = null; this.bossId = null; this.round = 0;
+    this.k = 0; this.ring = []; this.evq = []; this.sent = new Map(); this.metaVer = 0; this.puKey = ''; this.pendingJoin = [];
+    this.overAt = 0; this.restartAt = 0;
+  }
+  static cleanSettings(s, cur, pool) {
+    const o = Object.assign({}, cur);
+    if (s && typeof s === 'object') {
+      if (typeof s.mode === 'string' && MODES[s.mode] && s.mode !== 'duel' && (pool || s.mode !== 'arena')) o.mode = s.mode;
+      if (typeof s.map === 'string' && (s.map === 'random' || MAPS.some(m => m.id === s.map))) o.map = s.map;
+      if (pool ? (Number.isInteger(s.bots) && s.bots >= 4 && s.bots <= 24) : ROOM.BOT_STEPS.includes(s.bots)) o.bots = s.bots;
+      if (typeof s.fair === 'boolean') o.fair = s.fair;
+    }
+    if (pool) o.mode = 'arena';
+    return o;
+  }
+  // earned and signature cosmetics are player-only and need a save that passed its signature check
+  static profile(m) {
+    return {
+      name: cleanName(m.name), skin: SKIN[m.skin] && (!SKIN[m.skin].earned || m.verified) ? m.skin : 'c-3',
+      trailFx: TRAIL[m.trail] && (!TRAIL[m.trail].sig || m.verified) ? m.trail : 'none', deathFx: DEATH[m.death] ? m.death : 'pop',
+      title: TITLE[m.title] ? TITLE[m.title].name : '', level: clamp(m.level | 0, 1, MAX_LEVEL), asc: clamp(m.asc | 0, 0, 10),
+      verified: !!m.verified, perks: Array.isArray(m.perks) ? m.perks.filter(p => PERKS[p]).slice(0, 3) : [], ability: ABILITIES[m.ability] ? m.ability : 'dash',
+    };
+  }
+
+  // ----- members -----
+  addMember(id, extra) {
+    const m = Object.assign({ id, profile: null, pid: 0, msgs: 0, win: this.now(), strikes: 0, bad: 0, ping: 0, k: -1, metaVer: -1, lastEmote: 0, benched: false, seat: null, joinT: 0 }, extra);
+    this.members.set(id, m);
+    return m;
+  }
+  seated() { let n = 0; for (const m of this.members.values()) if (m.profile) n++; return n; }
+  humans() { return this.seated() + (this.local ? 1 : 0); }
+  full() { return this.humans() >= this.max; }
+  isBoss(m) { return !this.local && !this.pool && !!m && m.id === this.bossId; }
+  send(m, o) { this.io.send(m, typeof o === 'string' ? o : JSON.stringify(o)); }
+  broadcast(o) { const s = typeof o === 'string' ? o : JSON.stringify(o); for (const m of this.members.values()) if (m.profile) this.io.send(m, s); }
+  playerOf(m) {
+    const w = this.world; if (!w || !m.pid || this.state !== 'playing') return null;
+    const p = w.players[m.pid - 1]; return p && p.netId === m.id && !p.gone ? p : null;
+  }
+  strike(m) { if (++m.bad > 20) this.kick(m, 'flooding'); }
+
+  message(m, data) {
+    if (!this.members.has(m.id)) return;
+    if (typeof data !== 'string' || data.length > 4096) return this.strike(m);
+    const now = this.now();
+    if (now - m.win > 1000) { if (m.msgs > 150) m.strikes++; m.msgs = 0; m.win = now; }
+    if (++m.msgs > 150) { if (m.strikes > 3) this.kick(m, 'flooding'); return; }
+    let x; try { x = JSON.parse(data); } catch (e) { return this.strike(m); }
+    if (!x || typeof x !== 'object' || typeof x.t !== 'string') return this.strike(m);
+    if (x.t === 'hello') return this.hello(m, x);
+    if (!m.profile) return;
+    switch (x.t) {
+      case 'in': {
+        const p = this.playerOf(m); if (!p) return;
+        if (typeof x.a === 'number' && isFinite(x.a)) p.target = x.a;
+        if (typeof x.s === 'number' && x.s > p.lastSeq) p.lastSeq = x.s;
+        break;
+      }
+      case 'ab': { const p = this.playerOf(m); if (p) p.wantAbility = true; break; }
+      case 'emote': {
+        const p = this.playerOf(m), id = x.id | 0;
+        if (!p || id < 0 || id >= EMOTES.length || now - m.lastEmote < 2500) return;
+        m.lastEmote = now;
+        this.emote(p.pid, id);
+        break;
+      }
+      case 'ping': this.send(m, { t: 'pong', c: typeof x.c === 'number' && isFinite(x.c) ? x.c : 0 }); break;
+      case 'rtt': m.ping = clamp(x.ms | 0, 0, 9999); break;
+      case 'pause': this.pause(m); break;
+      case 'resume': this.resume(m); break;
+      case 'set':
+        if (!this.isBoss(m) || this.state !== 'lobby') return;
+        this.settings = Room.cleanSettings(x.s, this.settings, this.pool);
+        this.broadcastLobby();
+        break;
+      case 'start': if (this.isBoss(m) && this.state === 'lobby') this.start(); break;
+      case 'kick': { if (!this.isBoss(m)) return; const t = this.members.get(String(x.id)); if (t && t !== m) this.kick(t, 'kicked'); break; }
+    }
+  }
+  hello(m, x) {
+    if (m.profile) return;
+    if (x.v !== C.PROTOCOL) { this.send(m, { t: 'kick', why: 'version' }); setTimeout(() => this.drop(m, 'version'), 300); return; }
+    if (this.full()) { this.send(m, { t: 'kick', why: 'full' }); setTimeout(() => this.drop(m, 'full'), 300); return; }
+    m.profile = Room.profile(x);
+    if (!this.local && !this.pool && !this.bossId) this.bossId = m.id;
+    const h = typeof x.seat === 'string' ? this.held.get(x.seat) : null;
+    m.seat = this.token(12);
+    this.send(m, { t: 'welcome', code: this.code, you: m.id, seat: m.seat, name: this.name, pub: this.isPublic, pool: this.pool });
+    if (this.state === 'playing') {
+      const p = h ? this.world.players[h.pid - 1] : null;
+      if (p && !p.gone && p.human && p.netId === h.netId) { // back from a dropped connection: same player, same land
+        this.held.delete(x.seat);
+        p.netId = m.id; m.pid = p.pid; m.joinT = h.joinT;
+        if (h.benched) m.benched = true; else if (this.world.unbench(p)) this.metaVer++;
+        this.sendInit(m);
+      } else { if (this.paused) this.thaw(); this.pendingJoin.push(m); }
+    } else if (this.pool && this.auto && !this.restartAt) this.restartAt = this.now(); // a sleeping pool wakes up
+    this.broadcastLobby();
+  }
+  kick(m, why) {
+    if (!this.members.has(m.id)) return;
+    this.send(m, { t: 'kick', why });
+    if (why === 'kicked' && this.on.kicked) this.on.kicked(m);
+    setTimeout(() => this.drop(m, why), 200);
+  }
+  // why 'lost' (the connection dropped without a goodbye) holds the seat, off the field, for a while
+  drop(m, why) {
+    if (!this.members.has(m.id)) return;
+    this.members.delete(m.id);
+    this.io.close(m);
+    const p = this.playerOf(m);
+    if (p) {
+      if (why === 'lost' && m.seat) { // keep the seat a little while, off the field, for a reconnect
+        this.held.set(m.seat, { pid: p.pid, netId: m.id, until: this.now() + ROOM.HOLD_S * 1000, joinT: m.joinT, benched: !!m.benched });
+        if (this.world.bench(p)) this.metaVer++;
+      } else { this.world.removePlayer(p); this.metaVer++; }
+    }
+    this.pendingJoin = this.pendingJoin.filter(x => x !== m);
+    if (this.paused && this.paused.by === m.id) this.paused = null;
+    if (this.bossId === m.id) { this.bossId = null; for (const o of this.members.values()) if (o.profile) { this.bossId = o.id; break; } }
+    if (this.on.left) this.on.left(m.profile ? m.profile.name : null, why);
+    this.broadcastLobby();
+  }
+  expireHeld() {
+    const now = this.now();
+    for (const [seat, h] of this.held) {
+      if (now < h.until) continue;
+      this.held.delete(seat);
+      const p = this.world && this.world.players[h.pid - 1];
+      if (p && !p.gone && p.netId === h.netId) { this.world.removePlayer(p); this.metaVer++; }
+    }
+  }
+  emote(pid, id) { this.broadcast({ t: 'emote', pid, id }); if (this.on.emote) this.on.emote(pid, id); }
+  roster() {
+    const out = [];
+    if (this.local) out.push(Object.assign({ host: true, ping: 0 }, this.local.profile()));
+    for (const m of this.members.values()) if (m.profile) out.push({ id: m.id, name: m.profile.name, skin: m.profile.skin, level: m.profile.level, verified: m.profile.verified, ping: m.ping, host: m.id === this.bossId && !this.pool, away: !!m.benched });
+    return out;
+  }
+  lobbyInfo() { return { t: 'lobby', code: this.code, name: this.name, pub: this.isPublic, pool: this.pool, players: this.roster(), settings: this.settings, state: this.state, max: this.max }; }
+  broadcastLobby() {
+    const base = this.lobbyInfo();
+    for (const m of this.members.values()) if (m.profile) this.send(m, Object.assign({ boss: m.id === this.bossId && !this.pool }, base));
+    if (this.on.change) this.on.change();
+  }
+
+  // ----- stepping away -----
+  // With other people in the match, pausing takes you off the field (World.bench): they keep playing, your
+  // land stays, and you come back where your trail set out from. With nobody but bots for company the match
+  // freezes until you are back, like a solo game. Nobody gets kicked and nobody drifts on while away.
+  others(m) { let n = this.local && m ? 1 : 0; for (const o of this.members.values()) if (o.profile && o !== m) n++; return n; }
+  localPlayer() { const w = this.world; if (!w || !this.local) return null; const p = w.players.find(q => q && q.netId === 'host' && !q.gone); return p || null; }
+  pause(m) { // m: a member, or null for the browser that hosts
+    if (this.state !== 'playing') return false;
+    if (this.others(m) === 0) {
+      if (!this.paused) this.paused = { by: m ? m.id : 'host' };
+      this.tellPause(m, { on: 1, kind: 'freeze' });
+      return true;
+    }
+    this.benchOne(m, true);
+    return true;
+  }
+  resume(m) {
+    if (this.paused && this.paused.by === (m ? m.id : 'host')) { this.paused = null; this.tellPause(m, { on: 0 }); }
+    if (m ? m.benched : this.localBenched) { this.benchOne(m, false); this.tellPause(m, { on: 0 }); }
+  }
+  benchOne(m, on) {
+    if (m) m.benched = on; else this.localBenched = on;
+    const p = m ? this.playerOf(m) : this.localPlayer();
+    if (p && (on ? this.world.bench(p) : this.world.unbench(p))) this.metaVer++;
+    if (on) this.tellPause(m, { on: 1, kind: 'bench' });
+  }
+  tellPause(m, st) { if (m) this.send(m, Object.assign({ t: 'pause' }, st)); else if (this.on.pause) this.on.pause(st); }
+  // someone joined a frozen match: the one who paused steps off the field instead, and play goes on
+  thaw() {
+    const P = this.paused; if (!P) return;
+    this.paused = null;
+    this.benchOne(P.by === 'host' ? null : this.members.get(P.by) || null, true);
+  }
+  // every person in the match has stepped away (or dropped): nothing moves until one of them is back
+  allAway() {
+    if (this.pendingJoin.length) return false; // someone is about to drop in: they get seated on the next window
+    const w = this.world; let away = 0;
+    for (const p of w.players) if (p && !p.gone && p.human) { if (!p.benched) return false; away++; }
+    return away > 0;
+  }
+
+  // ----- the match -----
+  start() {
+    if (this.state === 'playing') return null;
+    const s = this.settings, rng = new RNG((Math.random() * 1e9) >>> 0);
+    let def = MAPS.find(m => m.id === s.map);
+    if (!def) def = { id: 'random', name: 'Random', shape: rng.pick(SHAPE_ORDER), theme: rng.pick(THEME_ORDER), hazard: rng.pick(HAZARD_ORDER), type: rng.chance(0.4) ? rng.pick(TYPE_ORDER) : 'standard' };
+    else if (this.pool && !def.type && rng.chance(0.3)) def = { ...def, type: rng.pick(TYPE_ORDER.filter(t => t !== 'standard')) };
+    const mode = MODES[s.mode], humans = this.humans();
+    const size = this.pool ? C.MAP_SIZE : C.MAP_SIZE * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 14), 0.75, 1.25);
+    const map = Maps.build({ ...def, seed: rng.int(1, 1e9), size });
+    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botCfg: this.botCfg, botFactory: w => this.botSpec(w, rng) });
+    this.world = world; this.rng = rng; this.round++;
+    this.state = 'playing'; this.paused = null; this.localBenched = false; this.k = 0; this.ring = []; this.evq = []; this.sent.clear(); this.held.clear(); this.pendingJoin = [];
+    this.overAt = 0; this.restartAt = 0; this.fillT = 0;
+    if (this.local) this.local.addTo(world);
+    for (const m of this.members.values()) if (m.profile) { m.benched = false; this.addRemote(world, m); }
+    let bots = this.pool ? this.poolBots() : s.bots;
+    if (map.type === 'mega') bots = Math.min(28 - humans, bots * 2);
+    if (mode.teams) {
+      while ((humans + bots) % mode.teams || humans + bots < mode.teams * 2) bots++; // even sides: bots fill the gaps
+      fillTeamBots(world, rng, bots, () => pickTier(rng, this.tiers), f => this.botSpec(world, rng, f));
+    } else for (let i = 0; i < bots; i++) world.addPlayer(this.botSpec(world, rng));
+    for (const p of world.players) if (p && p.isBot && !p.deathFx) p.deathFx = 'pop';
+    for (const p of world.players) if (p) this.sent.set(p.pid, { ver: p.trailVer, len: p.trailPts.length });
+    this.puKey = world.powerups.map(u => u.id).join(',');
+    this.metaVer++;
+    for (const m of this.members.values()) if (m.profile) this.sendInit(m);
+    this.broadcastLobby();
+    return world;
+  }
+  poolBots() { return clamp(this.settings.bots - Math.max(0, this.humans() - 2), 6, 24); }
+  addRemote(world, m) {
+    const pr = m.profile;
+    const p = world.addPlayer({ name: pr.name, skin: pr.skin, color: SKIN[pr.skin] ? skinColor(SKIN[pr.skin]) : PALETTE[0], trailFx: pr.trailFx, title: pr.title, perks: pr.perks, ability: pr.ability, netId: m.id });
+    if (!p) return null;
+    p.deathFx = pr.deathFx;
+    m.pid = p.pid; m.joinT = world.time;
+    this.metaVer++;
+    return p;
+  }
+  pstate(p, full) {
+    const s = this.sent.get(p.pid) || { ver: -1, len: 0 };
+    const a = [p.pid, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.angle * 1000), Wire.flags(p), Math.round(p.vx * 100), Math.round(p.vy * 100), Math.round(Math.max(0, p.ability.cd) * 10), p.lastSeq | 0];
+    if (full || s.ver !== p.trailVer) { a.push(2, ...Wire.pts(p.trailPts, 0)); }
+    else if (p.trailPts.length > s.len) { a.push(1, ...Wire.pts(p.trailPts, s.len)); }
+    else a.push(0);
+    return a;
+  }
+  initFor(m) {
+    const w = this.world;
+    return {
+      t: 'init', you: m.pid || 0, def: w.map.def, mode: w.modeId, fair: w.fair, tick: w.tick, timeLeft: w.timeLeft, k: this.k,
+      meta: Wire.meta(w), owner: Wire.rle(w.owner),
+      players: w.players.filter(p => p && !p.gone).map(p => this.pstate(p, true)),
+      pu: Wire.pu(w), zone: w.zone ? [w.zone.cx, w.zone.cy, w.zone.r] : null, storm: w.zone ? w.zoneK : 0,
+      pub: this.isPublic, pool: this.pool, round: this.round,
+      pause: m.benched ? { on: 1, kind: 'bench' } : this.paused && this.paused.by === m.id ? { on: 1, kind: 'freeze' } : null,
+    };
+  }
+  sendInit(m) { this.send(m, this.initFor(m)); m.k = this.k; m.metaVer = this.metaVer; }
+
+  // One simulation tick. Returns the tick's events, or null while paused or between matches.
+  step() {
+    if (this.auto) this.autoRounds();
+    const w = this.world;
+    if (!w || this.state !== 'playing') return null;
+    if (this.held.size && (this.heldT = (this.heldT || 0) + 1) % 30 === 0) this.expireHeld();
+    if (this.paused || this.allAway()) return null;
+    w.step();
+    const ev = w.events; w.events = [];
+    this.afterTick(ev);
+    if (w.tick % 60 === 0) this.benchLimit();
+    if (this.pool && w.tick % 360 === 0) this.topUp();
+    if (this.auto && !this.overAt && w.over) this.overAt = this.now() + 1200;
+    return ev;
+  }
+  autoRounds() {
+    const now = this.now();
+    if (this.state === 'playing' && this.overAt && now >= this.overAt) { this.end(); if (this.pool) this.restartAt = now + 7000; }
+    else if (this.state === 'lobby' && this.restartAt && now >= this.restartAt) { this.restartAt = 0; this.start(); }
+  }
+  // In a match with no comebacks (royale) someone who stays away for two minutes is counted out, so the
+  // others can still finish it.
+  benchLimit() {
+    const w = this.world; if (w.mode.respawn || w.humanRespawn) return;
+    for (const p of w.players) if (p && p.benched && !p.gone && w.time - p.benchT > 120) { p.benched = false; p.alive = true; w.kill(p, null, 'left'); this.metaVer++; }
+  }
+  // pools keep their bot count up as bots die out; newcomers wait for open ground before they come in
+  topUp() {
+    const w = this.world; if (!w || w.over) return;
+    const bots = w.players.filter(p => p && !p.gone && p.isBot).length;
+    for (let i = bots; i < this.poolBots(); i++) { const p = w.addPlayer(this.botSpec(w, this.rng)); if (p) p.deathFx = p.deathFx || 'pop'; }
+  }
+  // After each tick. Every few ticks closes a snapshot window: members who are keeping up get the shared
+  // delta; a member whose link is backed up gets nothing until it drains, then one catch-up message with
+  // every land change since its last window and full trails, so a slow phone never falls further behind.
+  afterTick(events) {
+    const w = this.world;
+    for (const e of events) {
+      if (e.type === 'pu-gone') continue;
+      this.evq.push(Wire.ev(e));
+      if (e.type === 'rename' || e.type === 'spawn') this.metaVer++;
+    }
+    if (w.tick % Math.round(60 / C.NET_HZ) !== 0) return;
+    const runs = Wire.runs(w); w.changes.length = 0;
+    const k = ++this.k, evs = this.evq; this.evq = [];
+    this.ring.push({ k, runs, ev: evs }); if (this.ring.length > ROOM.RING) this.ring.shift();
+    const ps = [];
+    for (const p of w.players) {
+      if (!p || p.gone) continue;
+      ps.push(this.pstate(p, false));
+      this.sent.set(p.pid, { ver: p.trailVer, len: p.trailPts.length });
+    }
+    const key = w.powerups.map(u => u.id).join(','), puNew = key !== this.puKey; this.puKey = key;
+    const base = { t: 's', k, tl: Math.round(w.timeLeft * 10) / 10, p: ps };
+    if (runs) base.c = runs;
+    if (evs.length) base.e = evs;
+    if (puNew) base.pu = Wire.pu(w);
+    if (w.zone) { base.z = Math.round(w.zone.r * 100) / 100; base.zk = w.zoneK; }
+    let plain = null, withMeta = null;
+    for (const m of this.members.values()) {
+      if (!m.profile || m.k < 0) continue;
+      if (this.io.buffered(m) > ROOM.BACKLOG) continue;
+      if (m.k === k - 1) {
+        if (m.metaVer !== this.metaVer) this.io.send(m, withMeta || (withMeta = JSON.stringify(Object.assign({ meta: Wire.meta(w) }, base))));
+        else this.io.send(m, plain || (plain = JSON.stringify(base)));
+      } else this.io.send(m, this.catchUp(m, k, base));
+      m.k = k; m.metaVer = this.metaVer;
+    }
+    // late joiners get their full state right after a window closes, so the next delta lines up
+    if (this.pendingJoin.length) {
+      for (const m of this.pendingJoin) {
+        if (!this.members.has(m.id) || !m.profile) continue;
+        const p = this.addRemote(w, m);
+        if (p) this.sent.set(p.pid, { ver: p.trailVer, len: p.trailPts.length });
+        this.sendInit(m);
+      }
+      this.pendingJoin = [];
+    }
+  }
+  catchUp(m, k, base) {
+    const w = this.world;
+    const s = { t: 's', k, tl: base.tl, cu: 1, meta: Wire.meta(w), pu: Wire.pu(w), p: w.players.filter(p => p && !p.gone).map(p => this.pstate(p, true)) };
+    if (base.z !== undefined) { s.z = base.z; s.zk = base.zk; }
+    const first = this.ring[0];
+    if (!first || m.k + 1 < first.k) s.o = Wire.rle(w.owner); // too far behind for the ring: the whole board
+    else {
+      const c = [], e = [];
+      for (const r of this.ring) if (r.k > m.k) { if (r.runs) for (const v of r.runs) c.push(v); for (const x of r.ev) e.push(x); }
+      if (c.length) s.c = c;
+      if (e.length) s.e = e.slice(-120);
+    }
+    return JSON.stringify(s);
+  }
+  end() {
+    const w = this.world; if (!w || this.state !== 'playing') return;
+    if (!w.result) w.finish('time');
+    this.state = 'lobby'; this.paused = null; this.localBenched = false; this.held.clear(); this.pendingJoin = []; this.overAt = 0;
+    const rank = w.ranking().slice(0, 12);
+    for (const m of this.members.values()) {
+      if (!m.profile) continue;
+      const p = m.pid ? w.players[m.pid - 1] : null;
+      this.send(m, { t: 'end', result: w.result, rank, you: p && p.netId === m.id ? matchSummary(w, p) : null, next: this.pool ? 7 : 0 });
+      m.pid = 0; m.k = -1;
+    }
+    this.broadcastLobby();
+    if (this.on.ended) this.on.ended();
+  }
+  close() {
+    this.broadcast({ t: 'bye' });
+    for (const m of this.members.values()) this.io.close(m);
+    this.members.clear(); this.held.clear(); this.world = null; this.state = 'closed';
+  }
+}
+
+// Client-side mirror of the world: enough state to render and run the HUD, nothing authoritative.
+class ClientWorld {
+  constructor(init) {
+    const def = init.def;
+    this.map = Maps.build(def);
+    this.w = this.map.w; this.h = this.map.h; this.N = this.w * this.h;
+    this.modeId = init.mode; this.mode = MODES[init.mode]; this.fair = init.fair;
+    this.owner = new Uint8Array(this.N); this.storm = new Uint8Array(this.N);
+    this.factions = [null]; this.players = []; this.powerups = [];
+    this.dirty = new Set(); this.changes = [];
+    this.claimable = this.map.claimable; this.tick = init.tick; this.timeLeft = init.timeLeft;
+    this.over = false; this.result = null; this.time = 0;
+    this.off = null; this.lateAvg = 0; this.lateDev = 0; this.delay = 110; this.lastT = 0;
+    this.gold = this.map.gold ? this.map.gold.slice() : null;
+    this.applyMeta(init.meta);
+    Wire.unrle(init.owner, this.owner);
+    if (this.gold) for (let i = 0; i < this.N; i++) if (this.owner[i]) this.gold[i] = 0;
+    this.recount();
+    if (init.zone) {
+      const m = this.map, cells = [], d = new Float32Array(this.N);
+      for (let i = 0; i < this.N; i++) if (m.solid[i] === 0) { cells.push(i); d[i] = dist2(i % this.w + 0.5, ((i / this.w) | 0) + 0.5, m.cx, m.cy); }
+      cells.sort((a, b) => d[b] - d[a]);
+      this.zoneCells = cells; this.zoneK = 0;
+      this.zone = { cx: init.zone[0], cy: init.zone[1], r: init.zone[2] };
+      this.advanceStorm(init.storm || 0);
+    }
+    const t0 = this.stamp(init.k || 0, performance.now());
+    for (const a of init.players) this.applyPlayer(a, t0);
+    this.applyPu(init.pu);
+  }
+  // Samples are placed on a timeline built from the window number the host stamped on them, not from when
+  // they happened to arrive, so a bumpy connection doesn't make everyone else stutter. The render delay
+  // follows how late snapshots have been arriving: it grows quickly when the line gets bumpy and eases back
+  // down slowly once it settles.
+  stamp(k, now) {
+    const T = 1000 / C.NET_HZ, base = k * T, est = now - base;
+    if (this.off === null || est - this.off > 1500) { // first sample, or back after a pause: start the clock over
+      this.off = est; this.lateAvg = 0; this.lateDev = 0; this.lastT = 0;
+      for (const p of this.players) if (p) p.buf = [];
+    } else if (est < this.off) this.off = est;
+    else this.off += (est - this.off) * 0.01;
+    const late = est - this.off;
+    this.lateAvg = lerp(this.lateAvg, late, 0.1); this.lateDev = lerp(this.lateDev, Math.abs(late - this.lateAvg), 0.1);
+    const want = clamp(T + this.lateAvg + 2.5 * this.lateDev + 15, 70, 320);
+    this.delay = lerp(this.delay, want, want > this.delay ? 0.3 : 0.03);
+    const t = Math.max(base + this.off, this.lastT + 1);
+    this.lastT = t;
+    return t;
+  }
+  applyMeta(meta) {
+    for (const [fid, color, name, skin] of meta.fac) {
+      let f = this.factions[fid];
+      if (!f) { f = this.factions[fid] = { fid, color, name, skin, count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 }; }
+      if (f.color !== color || f.skin !== skin) this.dirty.add(fid);
+      f.color = color; f.name = name; f.skin = skin;
+    }
+    for (let i = 1; i < this.factions.length; i++) if (!this.factions[i]) this.factions[i] = { fid: i, color: '#888', name: '', skin: 'solid', count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 };
+    const seen = new Set();
+    for (const [pid, name, color, skin, trailFx, title, fl, team, deathFx, fid] of meta.pl) {
+      seen.add(pid);
+      let p = this.players[pid - 1];
+      if (!p) p = this.players[pid - 1] = this.blank(pid);
+      Object.assign(p, { name, color, skin, trailFx, title, human: !!(fl & 1), isBot: !(fl & 1), nemesis: fl & 2 ? 1 : null, away: !!(fl & 4), benched: !!(fl & 4), team, deathFx, fid, gone: false });
+    }
+    for (const p of this.players) if (p && !seen.has(p.pid)) { p.gone = true; p.alive = false; }
+  }
+  blank(pid) {
+    return { pid, fid: pid, name: '', color: '#888', skin: 'c-0', alive: false, outside: false, x: 0, y: 0, rx: 0, ry: 0, angle: 0, vx: 0, vy: 0, trailPts: [], fx: { aegis: 0, frost: 0, surge: 0, dash: 0, star: 0, boost: 0 }, stormT: 0, buf: [], cd: 0, ack: 0, kit: perkKit([], true), speedMul: 1, ex: 0, ey: 0, target: 0, portalCd: 0, ability: { id: 'dash', cd: 0 } };
+  }
+  recount() {
+    for (let f = 1; f < this.factions.length; f++) { const fa = this.factions[f]; fa.count = 0; fa.minX = fa.minY = 1e9; fa.maxX = fa.maxY = -1; }
+    const w = this.w;
+    for (let i = 0; i < this.N; i++) {
+      const o = this.owner[i]; if (!o) continue;
+      const fa = this.factions[o] || (this.factions[o] = { fid: o, color: '#888', name: '', skin: 'solid', count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 });
+      fa.count++; const x = i % w, y = (i - x) / w;
+      if (x < fa.minX) fa.minX = x; if (x > fa.maxX) fa.maxX = x; if (y < fa.minY) fa.minY = y; if (y > fa.maxY) fa.maxY = y;
+    }
+    for (let f = 1; f < this.factions.length; f++) this.dirty.add(f);
+  }
+  setOwner(i, f) {
+    const o = this.owner[i]; if (o === f) return;
+    if (f && this.gold) this.gold[i] = 0;
+    if (o && this.factions[o]) { this.factions[o].count--; this.dirty.add(o); }
+    this.owner[i] = f;
+    if (f) {
+      const fa = this.factions[f] || (this.factions[f] = { fid: f, color: '#888', name: '', skin: 'solid', count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 });
+      fa.count++; this.dirty.add(f);
+      const x = i % this.w, y = (i - x) / this.w;
+      if (x < fa.minX) fa.minX = x; if (x > fa.maxX) fa.maxX = x; if (y < fa.minY) fa.minY = y; if (y > fa.maxY) fa.maxY = y;
+    }
+  }
+  advanceStorm(k) { while (this.zoneK < k && this.zoneK < this.zoneCells.length) this.storm[this.zoneCells[this.zoneK++]] = 1; }
+  applyPlayer(a, now) {
+    const pid = a[0];
+    let p = this.players[pid - 1]; if (!p) p = this.players[pid - 1] = this.blank(pid);
+    const F = Wire.FLAG, fl = a[4];
+    const wasAlive = p.alive;
+    p.x = a[1] / 100; p.y = a[2] / 100; p.angle = a[3] / 1000; p.vx = a[5] / 100; p.vy = a[6] / 100; p.cd = a[7] / 10; p.ack = a[8];
+    p.alive = !!(fl & F.alive); p.outside = !!(fl & F.outside);
+    p.fx.aegis = fl & F.aegis ? 1 : 0; p.fx.frost = fl & F.frost ? 1 : 0; p.fx.surge = fl & F.surge ? 1 : 0; p.fx.dash = fl & F.dash ? 1 : 0; p.fx.star = fl & F.star ? 1 : 0; p.fx.boost = fl & F.boost ? 1 : 0;
+    p.stormT = fl & F.storm ? 1 : 0;
+    p.ability.cd = p.cd;
+    const mode = a[9];
+    if (mode === 2) { p.trailPts = []; Wire.unpts(a.slice(10), p.trailPts); }
+    else if (mode === 1) Wire.unpts(a.slice(10), p.trailPts);
+    if (!p.alive || !wasAlive) { p.buf = []; p.rx = p.x; p.ry = p.y; }
+    p.buf.push({ t: now, x: p.x, y: p.y, a: p.angle });
+    if (p.buf.length > 12) p.buf.shift();
+  }
+  applyPu(list) { if (!list) return; this.powerups = list.map(([id, type, x, y]) => ({ id, type, x: x / 10, y: y / 10 })); }
+  applySnap(s, now) {
+    const t = this.stamp(s.k, now);
+    this.tick = s.k; this.timeLeft = s.tl;
+    if (s.meta) this.applyMeta(s.meta);
+    if (s.o) { // caught up from too far behind: the whole board at once
+      const all = new Uint8Array(this.N); Wire.unrle(s.o, all);
+      for (let i = 0; i < this.N; i++) if (all[i] !== this.owner[i]) this.setOwner(i, all[i]);
+    }
+    if (s.c) { const c = s.c; for (let k = 0; k < c.length; k += 3) { const st = c[k], n = c[k + 1], o = c[k + 2]; for (let i = st; i < st + n; i++) this.setOwner(i, o); } }
+    for (const a of s.p) this.applyPlayer(a, t);
+    if (s.pu) this.applyPu(s.pu);
+    if (s.z !== undefined && this.zone) { this.zone.r = s.z; this.advanceStorm(s.zk); }
+    this._rank = this.ranking();
+    return s.e || [];
+  }
+  // smooth remote players a little in the past (see stamp)
+  interpolate(now, skipPid) {
+    const rt = now - this.delay;
+    for (const p of this.players) {
+      if (!p || !p.alive || p.pid === skipPid) continue;
+      const b = p.buf; if (!b.length) continue;
+      let i = b.length - 1;
+      while (i > 0 && b[i - 1].t > rt) i--;
+      const A = b[Math.max(0, i - 1)], B = b[i];
+      if (!A || A === B || rt >= B.t) {
+        // extrapolate a little past the newest sample
+        const dt = clamp((rt - B.t) / 1000, 0, 0.12);
+        p.rx = B.x + p.vx * dt; p.ry = B.y + p.vy * dt; p.angle = B.a;
+      } else {
+        const t = clamp((rt - A.t) / (B.t - A.t), 0, 1);
+        p.rx = lerp(A.x, B.x, t); p.ry = lerp(A.y, B.y, t); p.angle = A.a + angDiff(A.a, B.a) * t;
+      }
+    }
+  }
+}
+ClientWorld.prototype.ranking = World.prototype.ranking;
+
 // ---- 05-skins.js ----
 // ---------- cosmetics catalog + procedural drawing ----------
 const RARITY = {
@@ -2356,6 +3103,9 @@ const TITLES = [
 const TITLE = Object.fromEntries(TITLES.map(t => [t.id, t]));
 
 // ----- procedural skin drawing -----
+
+// ---- 05b-skinart.js ----
+// ---------- skin, trail and death-effect drawing (canvas) ----------
 const SkinArt = {
   cache: new Map(),
   animated: new Set(['rainbow', 'plasma', 'prism', 'galaxy', 'void', 'solar', 'lava', 'ocean', 'comet', 'sovereign', 'glitch', 'riptide', 'inferno', 'phantom', 'clockwork', 'aurora', 'party']),
@@ -2547,8 +3297,7 @@ const SkinArt = {
 // ---- 06-progress.js ----
 // ---------- progression: save file, economy, quests, achievements, season, conquest, nemeses ----------
 const SAVE_KEY = 'lasso.save.v1', SAVE_BAK = 'lasso.save.v1.bak';
-const SIG_SALT = 'lasso|loop-it|claim-it|' + C.PROTOCOL;
-const MAX_LEVEL = 60;
+const SIG_SALT = 'lasso|loop-it|claim-it|4'; // fixed: saves signed under protocol 4 must keep verifying after network changes
 
 const UNLOCKS = {
   modes: { arena: 1, classic: 1, blitz: 1, duel: 2, royale: 3, teams: 5 },
@@ -2574,6 +3323,7 @@ function newSave() {
     daily: { day: '', best: 0, tries: 0 }, shop: { day: '', bought: [] },
     settings: { sfx: 0.8, music: 0.45, musicOn: true, haptics: true, controls: 'float', leftHanded: false, quality: 'auto', stickSize: 1, stickLook: 'faint', difficulty: 'normal', botAggro: 'normal', arenaBots: 14, reducedMotion: false, twoFinger: true },
     lastSeen: Date.now(), flags: {},
+    pools: [], myRooms: [], // saved public rooms; rooms you opened (their key lets you open them again)
   };
 }
 
@@ -2900,6 +3650,20 @@ const Progress = {
   },
   modeUnlocked(m) { return this.S.asc > 0 || this.S.level >= (UNLOCKS.modes[m] || 1); },
   mapUnlocked(mp) { return this.S.asc > 0 || this.S.level >= mp.lvl; },
+  // ----- saved rooms -----
+  isSaved(code) { return this.S.pools.some(p => p.code === code) || this.S.myRooms.some(p => p.code === code); },
+  saveRoom(code, name, on) {
+    const S = this.S; S.pools = S.pools.filter(p => p.code !== code);
+    if (on) S.pools.unshift({ code, name: String(name || '').slice(0, 22), at: Date.now() });
+    S.pools = S.pools.slice(0, 20); this.save();
+  },
+  keepRoom(code, token, name) {
+    if (typeof code !== 'string' || typeof token !== 'string' || !/^[0-9a-f]{16,64}$/.test(token)) return;
+    const S = this.S; S.myRooms = S.myRooms.filter(p => p.code !== code);
+    S.myRooms.unshift({ code, token, name: String(name || '').slice(0, 22), at: Date.now() });
+    S.myRooms = S.myRooms.slice(0, 8); this.save();
+  },
+  forgetRoom(code) { const S = this.S; S.myRooms = S.myRooms.filter(p => p.code !== code); S.pools = S.pools.filter(p => p.code !== code); this.save(); },
   abilityUnlocked(id) { return this.S.asc > 0 || this.S.level >= ABILITIES[id].unlock; },
   perkUnlocked(id) { return this.S.asc > 0 || this.S.level >= PERKS[id].unlock; },
 
@@ -5107,16 +5871,18 @@ function qrSegments(d, ver) {
 }
 
 // ---- 10-net.js ----
-// ---------- peer-to-peer multiplayer (WebRTC data channels) ----------
-// GitHub Pages is static, so a room is hosted in the host's browser. Browsers find each other through
-// public WebTorrent trackers: the room code maps to a swarm, the host waits in it, and a joining browser
-// sends WebRTC offers into it. The tracker passes the offer and the host's answer along; after that all
-// game traffic flows peer-to-peer. ICE is gathered up front (no trickle), so each side sends one message.
-// The same Link also works with no internet at all: a local party swaps offer and answer by QR code.
-// Anti-cheat model: the host runs the only simulation. Clients send steering angles and an
-// ability button press; every profile field they send is validated and rate limited.
+// ---------- multiplayer transports: the LASSO server, peer to peer, nearby parties ----------
+// Online rooms run on the LASSO server: every browser holds one WebSocket to it (see Online at the end),
+// which works on any network that can load a web page. When the server can't be reached, a browser hosts
+// the room itself and others find it through public WebTorrent trackers: the room code maps to a swarm,
+// the host waits in it, and a joining browser sends WebRTC offers into it. ICE is gathered up front (no
+// trickle), so each side sends one message. The same Link works with no internet at all: a nearby party
+// swaps offer and answer by QR code.
+// Anti-cheat model: whoever runs the Room (server or hosting browser) runs the only simulation. Clients
+// send steering angles and an ability press; every profile field they send is validated and rate limited.
 
 const NET = {
+  SERVER: 'wss://pw-auto-online.tail2634b0.ts.net/lasso/ws',
   TRACKERS: ['wss://tracker.openwebtorrent.com', 'wss://tracker.webtorrent.dev'],
   ICE: [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
@@ -5170,15 +5936,6 @@ const Sig = {
     return { type: kind === 'o' ? 'offer' : 'answer', sdp: lines.join('\r\n') + '\r\n' };
   },
 };
-const EMOTES = ['GG', 'Nice loop!', 'Oops', 'Come at me', 'Truce?', 'Run!'];
-const BAD_WORDS = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'fag', 'retard', 'whore', 'slut', 'dick', 'pussy', 'cock'];
-function cleanName(s) {
-  let n = String(s || '').replace(/[^\p{L}\p{N} _.\-!?']/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
-  const low = n.toLowerCase().replace(/[^a-z]/g, '');
-  if (!n || BAD_WORDS.some(w => low.includes(w))) n = 'Player' + Math.floor(Math.random() * 900 + 100);
-  return n;
-}
-
 // Talks to every tracker at once. Events: open (first tracker ready), offer, answer, error (none reachable).
 class Tracker {
   constructor(code, h) {
@@ -5220,7 +5977,8 @@ class Tracker {
   }
 }
 
-// One peer-to-peer connection with a single ordered data channel.
+// One peer-to-peer connection with a single ordered data channel. The Room watches buffered() so a slow
+// link waits for one catch-up instead of queueing every snapshot.
 class Link {
   constructor(handlers, ice = NET.ICE) {
     this.h = handlers; this.isOpen = false;
@@ -5267,59 +6025,33 @@ class Link {
     }
     return m;
   }
+  buffered() { return this.dc && this.dc.readyState === 'open' ? this.dc.bufferedAmount : 0; }
   close() { try { this.dc.close(); } catch (e) { /* ignore */ } try { this.pc.close(); } catch (e) { /* ignore */ } }
 }
 
-// ----- compact encoding shared by host and client -----
-const Wire = {
-  FLAG: { alive: 1, outside: 2, aegis: 4, frost: 8, surge: 16, dash: 32, star: 64, boost: 128, storm: 256 },
-  flags(p) {
-    const F = this.FLAG; let f = 0;
-    if (p.alive) f |= F.alive; if (p.outside) f |= F.outside; if (p.fx.aegis > 0) f |= F.aegis; if (p.fx.frost > 0) f |= F.frost;
-    if (p.fx.surge > 0) f |= F.surge; if (p.fx.dash > 0) f |= F.dash; if (p.fx.star > 0) f |= F.star; if (p.fx.boost > 0) f |= F.boost; if (p.stormT > 0) f |= F.storm;
-    return f;
-  },
-  pts(arr, from) { const o = []; for (let i = from; i < arr.length; i++) { const v = arr[i]; o.push(v !== v ? -999999 : Math.round(v * 100)); } return o; },
-  unpts(o, into) { for (const v of o) into.push(v === -999999 ? NaN : v / 100); },
-  runs(world) {
-    const ch = world.changes; if (!ch.length) return null;
-    const idx = Array.from(new Set(ch)).sort((a, b) => a - b), out = [];
-    let s = idx[0], len = 1, o = world.owner[s];
-    for (let k = 1; k < idx.length; k++) {
-      const i = idx[k], v = world.owner[i];
-      if (i === s + len && v === o) len++;
-      else { out.push(s, len, o); s = i; len = 1; o = v; }
-    }
-    out.push(s, len, o);
-    return out;
-  },
-  rle(arr) { const out = []; let v = arr[0], n = 1; for (let i = 1; i < arr.length; i++) { if (arr[i] === v) n++; else { out.push(v, n); v = arr[i]; n = 1; } } out.push(v, n); return out; },
-  unrle(r, into) { let k = 0; for (let i = 0; i < r.length; i += 2) { into.fill(r[i], k, k + r[i + 1]); k += r[i + 1]; } },
-  ev(e) {
-    const o = Object.assign({}, e);
-    for (const k of ['x', 'y', 'tx', 'ty']) if (typeof o[k] === 'number') o[k] = Math.round(o[k] * 10) / 10;
-    if (typeof o.pct === 'number') o.pct = Math.round(o.pct * 1e4) / 1e4;
-    return o;
-  },
-  meta(world) {
-    return {
-      t: 'meta',
-      fac: world.factions.slice(1).map(f => [f.fid, f.color, f.name, f.skin]),
-      pl: world.players.map(p => p && !p.gone ? [p.pid, p.name, p.color, p.skin, p.trailFx, p.title || '', (p.human ? 1 : 0) | (p.nemesis ? 2 : 0), p.team, p.deathFx || 'pop', p.fid] : null).filter(Boolean),
-    };
-  },
-};
-
+// A room this browser hosts peer to peer: online through the trackers when the LASSO server can't be
+// reached, or a nearby party with no internet. The match itself runs in the shared Room (04n-room.js).
 class Host {
   constructor(game, code) {
-    this.game = game; this.code = code;
-    this.clients = new Map();
-    this.settings = { mode: 'blitz', map: 'first-loop', bots: 8, fair: true };
-    this.state = 'lobby';
-    this.sent = new Map(); // pid -> {ver, len}
-    this.metaVer = 0; this.metaSent = -1; this.puKey = '';
-    this.local = !code;
-    if (this.local) { setTimeout(() => game.onNet('host-open', { code: null, local: true })); return; } // nearby party: phones join by QR
+    this.game = game; this.code = code; this.local = !code;
+    const S = () => Progress.S;
+    this.room = new Room({
+      code, settings: { mode: 'blitz', map: 'first-loop', bots: 8, fair: true },
+      io: { send: (m, s) => m.link && m.link.send(s), buffered: m => m.link ? m.link.buffered() : 0, close: m => m.link && m.link.close() },
+      local: {
+        profile: () => ({ name: game.playerName(), skin: S().eq.skin, level: S().level, verified: !S().flags.tampered }),
+        addTo: world => game.addLocalPlayer(world),
+      },
+      botCfg: botConfig(S().settings),
+      botSpec: (w, rng, forced) => game.botSpec(w, { mp: true }, rng, forced),
+      on: {
+        change: () => game.onNet('roster', {}),
+        left: (name, why) => { if (name) game.onNet('roster', { left: name, why }); },
+        emote: (pid, id) => game.onNet('emote', { pid, id }),
+        pause: st => game.onNet('pause', st),
+      },
+    });
+    if (this.local) { setTimeout(() => game.onNet('host-open', { code: null, local: true })); return; }
     this.tracker = new Tracker(code, {
       open: () => game.onNet('host-open', { code }),
       error: e => game.onNet('error', { e }),
@@ -5327,334 +6059,99 @@ class Host {
       offer: (peer, offerId, sdp, ws) => this.onOffer(peer, offerId, sdp, ws),
     });
   }
+  get settings() { return this.room.settings; }
+  get state() { return this.room.state; }
+  roster() { return this.room.roster(); }
+  broadcastLobby() { this.room.broadcastLobby(); }
+  kick(id) { const m = this.room.members.get(id); if (m) this.room.kick(m, 'kicked'); }
   // a browser in the swarm wants in: answer through the same tracker it came from
   onOffer(peer, offerId, sdp, ws) {
-    if (this.clients.has(peer)) return; // duplicate offer from the same browser (another tracker or pool slot)
-    if ([...this.clients.values()].filter(c => c.profile).length >= 7) return;
+    if (this.room.members.has(peer) || this.room.full() || this.room.members.size >= 16) return;
     if (!sdp || sdp.type !== 'offer' || typeof sdp.sdp !== 'string' || sdp.sdp.length > 12000) return;
-    const cl = this.addLink(peer, NET.ICE);
-    cl.link.acceptOffer(sdp).then(ans => this.tracker.answer(ws, peer, offerId, ans)).catch(() => this.drop(cl, 'failed'));
-    setTimeout(() => { if (this.clients.get(peer) === cl && !cl.link.isOpen) this.drop(cl, 'failed'); }, 20000);
+    const m = this.addLink(peer, NET.ICE);
+    m.link.acceptOffer(sdp).then(ans => this.tracker.answer(ws, peer, offerId, ans)).catch(() => this.room.drop(m, 'failed'));
+    setTimeout(() => { if (this.room.members.get(peer) === m && !m.link.isOpen) this.room.drop(m, 'failed'); }, 20000);
   }
   // Nearby party, captain first: the captain shows a code (an offer made for the next phone), that phone
   // scans it and shows its answer, and the captain scans the answer back. One spare offer is kept ready.
   async localOffer(fresh) {
-    const pn = this.pendingNear;
-    if (pn && !fresh && this.clients.get(pn.cl.id) === pn.cl && performance.now() - pn.t < 4 * 60 * 1000) return pn.code;
-    if (pn) { this.pendingNear = null; this.drop(pn.cl, 'expired'); }
-    if ([...this.clients.values()].filter(c => c.profile).length >= 7) throw new Error('full');
+    const pn = this.pendingNear, R = this.room;
+    if (pn && !fresh && R.members.get(pn.m.id) === pn.m && performance.now() - pn.t < 4 * 60 * 1000) return pn.code;
+    if (pn) { this.pendingNear = null; R.drop(pn.m, 'expired'); }
+    if (R.full()) throw new Error('full');
     const id = 'near-' + Math.random().toString(36).slice(2, 8);
-    const cl = this.addLink(id, NET.LAN_ICE);
+    const m = this.addLink(id, NET.LAN_ICE);
     try {
-      const code = Sig.pack(await cl.link.makeOffer(1500));
-      this.pendingNear = { cl, code, t: performance.now() };
+      const code = Sig.pack(await m.link.makeOffer(1500));
+      this.pendingNear = { m, code, t: performance.now() };
       return code;
-    } catch (e) { this.drop(cl, 'failed'); throw e; }
+    } catch (e) { R.drop(m, 'failed'); throw e; }
   }
   async acceptLocalAnswer(text) {
     const d = Sig.unpack(text);
     if (!d || d.type !== 'answer') throw new Error('badcode');
-    const pn = this.pendingNear;
-    if (!pn || this.clients.get(pn.cl.id) !== pn.cl) throw new Error('gone');
-    await pn.cl.link.acceptAnswer(d);
+    const pn = this.pendingNear, R = this.room;
+    if (!pn || R.members.get(pn.m.id) !== pn.m) throw new Error('gone');
+    await pn.m.link.acceptAnswer(d);
     this.pendingNear = null;
-    setTimeout(() => { if (this.clients.get(pn.cl.id) === pn.cl && !pn.cl.link.isOpen) this.drop(pn.cl, 'failed'); }, 30000);
-    return pn.cl;
+    setTimeout(() => { if (R.members.get(pn.m.id) === pn.m && !pn.m.link.isOpen) R.drop(pn.m, 'failed'); }, 30000);
+    return pn.m;
   }
-  // also used by nearby parties, where the offer arrives by QR code instead of a tracker
   addLink(id, ice) {
-    const cl = { id, link: null, profile: null, pid: 0, msgs: 0, win: performance.now(), strikes: 0, ping: 0 };
-    cl.link = new Link({
+    const m = this.room.addMember(id);
+    m.link = new Link({
       open: () => { /* wait for hello */ },
-      msg: (lk, data) => this.onMsg(cl, data),
-      close: () => this.drop(cl, 'left'),
-      fail: () => this.drop(cl, 'failed'),
+      msg: (lk, data) => this.room.message(m, data),
+      close: () => this.room.drop(m, 'left'),
+      fail: () => this.room.drop(m, 'failed'),
     }, ice);
-    this.clients.set(id, cl);
-    return cl;
+    return m;
   }
-  onMsg(cl, data) {
-    if (typeof data !== 'string' || data.length > 4096) return;
-    const now = performance.now();
-    if (now - cl.win > 1000) { if (cl.msgs > 150) cl.strikes++; cl.msgs = 0; cl.win = now; }
-    if (++cl.msgs > 150) { if (cl.strikes > 3) this.kick(cl, 'flooding'); return; }
-    let m; try { m = JSON.parse(data); } catch (e) { return; }
-    if (!m || typeof m.t !== 'string') return;
-    switch (m.t) {
-      case 'hello': {
-        if (cl.profile) return;
-        if (m.v !== C.PROTOCOL) { cl.link.send({ t: 'kick', why: 'version' }); setTimeout(() => this.drop(cl, 'version'), 300); return; }
-        cl.profile = {
-          // earned and signature cosmetics are player-only and need a save that passed its signature check
-          name: cleanName(m.name), skin: SKIN[m.skin] && (!SKIN[m.skin].earned || m.verified) ? m.skin : 'c-3',
-          trailFx: TRAIL[m.trail] && (!TRAIL[m.trail].sig || m.verified) ? m.trail : 'none', deathFx: DEATH[m.death] ? m.death : 'pop',
-          title: TITLE[m.title] ? TITLE[m.title].name : '', level: clamp(m.level | 0, 1, MAX_LEVEL), asc: clamp(m.asc | 0, 0, 10),
-          verified: !!m.verified, perks: Array.isArray(m.perks) ? m.perks.filter(p => PERKS[p]).slice(0, 3) : [], ability: ABILITIES[m.ability] ? m.ability : 'dash',
-        };
-        cl.link.send({ t: 'welcome', code: this.code });
-        this.game.onNet('roster', {});
-        this.broadcastLobby();
-        if (this.state === 'playing') this.pendingJoin = (this.pendingJoin || []).concat([cl]);
-        break;
-      }
-      case 'in': {
-        const p = this.playerOf(cl); if (!p) return;
-        if (typeof m.a === 'number' && isFinite(m.a)) p.target = m.a;
-        if (typeof m.s === 'number' && m.s > p.lastSeq) p.lastSeq = m.s;
-        break;
-      }
-      case 'ab': { const p = this.playerOf(cl); if (p) p.wantAbility = true; break; }
-      case 'emote': {
-        const p = this.playerOf(cl); const id = m.id | 0;
-        if (!p || id < 0 || id >= EMOTES.length || now - (cl.lastEmote || 0) < 2500) return;
-        cl.lastEmote = now;
-        this.broadcast({ t: 'emote', pid: p.pid, id }); this.game.onNet('emote', { pid: p.pid, id });
-        break;
-      }
-      case 'ping': cl.link.send({ t: 'pong', c: m.c }); break;
-      case 'rtt': cl.ping = clamp(m.ms | 0, 0, 9999); break;
-    }
-  }
-  playerOf(cl) { const w = this.game.world; if (!w || !cl.pid || this.state !== 'playing') return null; const p = w.players[cl.pid - 1]; return p && p.netId === cl.id && !p.gone ? p : null; }
-  kick(cl, why) { cl.link.send({ t: 'kick', why }); setTimeout(() => this.drop(cl, why), 200); }
-  drop(cl, why) {
-    if (!this.clients.has(cl.id)) return;
-    this.clients.delete(cl.id);
-    cl.link.close();
-    const p = this.playerOf(cl);
-    if (p) { this.game.world.removePlayer(p); this.metaVer++; }
-    this.game.onNet('roster', { left: cl.profile ? cl.profile.name : null, why });
-    this.broadcastLobby();
-  }
-  roster() {
-    const S = Progress.S;
-    const me = { name: this.game.playerName(), skin: S.eq.skin, level: S.level, verified: !S.flags.tampered, host: true, ping: 0 };
-    return [me].concat([...this.clients.values()].filter(c => c.profile).map(c => ({ id: c.id, name: c.profile.name, skin: c.profile.skin, level: c.profile.level, verified: c.profile.verified, ping: c.ping })));
-  }
-  broadcastLobby() { this.broadcast({ t: 'lobby', players: this.roster(), settings: this.settings, state: this.state }); }
-  broadcast(o) { const s = JSON.stringify(o); for (const c of this.clients.values()) if (c.profile) c.link.send(s); }
-  // world has just been created by Game.startHosted; add remote players into it
-  addRemotes(world) {
-    for (const c of this.clients.values()) if (c.profile) this.addRemote(world, c);
-  }
-  addRemote(world, c) {
-    const pr = c.profile;
-    const p = world.addPlayer({ name: pr.name, skin: pr.skin, color: SKIN[pr.skin] ? skinColor(SKIN[pr.skin]) : PALETTE[0], trailFx: pr.trailFx, title: pr.title, perks: pr.perks, ability: pr.ability, netId: c.id });
-    if (!p) return;
-    p.deathFx = pr.deathFx;
-    c.pid = p.pid;
-    this.metaVer++;
-  }
-  initFor(world, c) {
-    const st = this.state;
-    void st;
-    return {
-      t: 'init', you: c ? c.pid : 0, def: world.map.def, mode: world.modeId, fair: world.fair, tick: world.tick, timeLeft: world.timeLeft,
-      meta: Wire.meta(world), owner: Wire.rle(world.owner),
-      players: world.players.filter(p => p && !p.gone).map(p => this.pstate(p, true)),
-      pu: world.powerups.map(u => [u.id, u.type, Math.round(u.x * 10), Math.round(u.y * 10)]),
-      zone: world.zone ? [world.zone.cx, world.zone.cy, world.zone.r] : null,
-      storm: world.zone ? world.zoneK : 0,
-    };
-  }
-  pstate(p, full) {
-    const s = this.sent.get(p.pid) || { ver: -1, len: 0 };
-    const a = [p.pid, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.angle * 1000), Wire.flags(p), Math.round(p.vx * 100), Math.round(p.vy * 100), Math.round(Math.max(0, p.ability.cd) * 10), p.lastSeq | 0];
-    if (full || s.ver !== p.trailVer) { a.push(2, ...Wire.pts(p.trailPts, 0)); }
-    else if (p.trailPts.length > s.len) { a.push(1, ...Wire.pts(p.trailPts, s.len)); }
-    else a.push(0);
-    return a;
-  }
-  start(world) {
-    this.state = 'playing';
-    this.sent.clear(); this.metaVer++;
-    this.addRemotes(world);
-    world.changes.length = 0;
-    for (const p of world.players) if (p) this.sent.set(p.pid, { ver: p.trailVer, len: p.trailPts.length });
-    for (const c of this.clients.values()) if (c.profile && c.pid) c.link.send(this.initFor(world, c));
-    this.metaSent = this.metaVer;
-    this.broadcastLobby();
-  }
-  // Called after each simulation tick by Game.
-  afterTick(world, events) {
-    this.evq = (this.evq || []).concat(events.filter(e => e.type !== 'pu-gone').map(e => Wire.ev(e)));
-    if (world.tick % Math.round(60 / C.NET_HZ) !== 0) return;
-    const snap = { t: 's', k: world.tick, tl: Math.round(world.timeLeft * 10) / 10, p: [] };
-    if (events.some(e => e.type === 'rename' || e.type === 'spawn')) this.metaVer++;
-    if (this.metaVer !== this.metaSent) { snap.meta = Wire.meta(world); this.metaSent = this.metaVer; }
-    for (const p of world.players) {
-      if (!p || p.gone) continue;
-      snap.p.push(this.pstate(p, false));
-      this.sent.set(p.pid, { ver: p.trailVer, len: p.trailPts.length });
-    }
-    const runs = Wire.runs(world); if (runs) snap.c = runs;
-    world.changes.length = 0;
-    if (this.evq.length) { snap.e = this.evq; this.evq = []; }
-    const key = world.powerups.map(u => u.id).join(',');
-    if (key !== this.puKey) { this.puKey = key; snap.pu = world.powerups.map(u => [u.id, u.type, Math.round(u.x * 10), Math.round(u.y * 10)]); }
-    if (world.zone) { snap.z = Math.round(world.zone.r * 100) / 100; snap.zk = world.zoneK; }
-    this.broadcast(snap);
-    // late joiners get their full state right after a broadcast, so deltas line up
-    if (this.pendingJoin && this.pendingJoin.length) {
-      for (const c of this.pendingJoin) {
-        if (!this.clients.has(c.id)) continue;
-        this.addRemote(world, c);
-        const p = world.players[c.pid - 1]; if (p) this.sent.set(p.pid, { ver: p.trailVer, len: p.trailPts.length });
-        world.changes.length = 0;
-        c.link.send(this.initFor(world, c));
-      }
-      this.pendingJoin = [];
-      this.metaSent = -2;
-    }
-  }
-  end(world, summaryFor) {
-    this.state = 'lobby';
-    for (const c of this.clients.values()) {
-      if (!c.profile) continue;
-      const p = c.pid ? world.players[c.pid - 1] : null;
-      c.link.send({ t: 'end', result: world.result, rank: world.ranking().slice(0, 12), you: p ? summaryFor(p) : null });
-      c.pid = 0;
-    }
-    this.broadcastLobby();
-  }
-  close() { this.broadcast({ t: 'bye' }); for (const c of this.clients.values()) c.link.close(); this.clients.clear(); if (this.tracker) this.tracker.close(); }
+  close() { this.room.close(); if (this.tracker) this.tracker.close(); }
 }
 
-// Client-side mirror of the world: enough state to render and run the HUD, nothing authoritative.
-class ClientWorld {
-  constructor(init) {
-    const def = init.def;
-    this.map = Maps.build(def);
-    this.w = this.map.w; this.h = this.map.h; this.N = this.w * this.h;
-    this.modeId = init.mode; this.mode = MODES[init.mode]; this.fair = init.fair;
-    this.owner = new Uint8Array(this.N); this.storm = new Uint8Array(this.N);
-    this.factions = [null]; this.players = []; this.powerups = [];
-    this.dirty = new Set(); this.changes = [];
-    this.claimable = this.map.claimable; this.tick = init.tick; this.timeLeft = init.timeLeft;
-    this.over = false; this.result = null; this.time = 0;
-    this.gold = this.map.gold ? this.map.gold.slice() : null;
-    this.applyMeta(init.meta);
-    Wire.unrle(init.owner, this.owner);
-    if (this.gold) for (let i = 0; i < this.N; i++) if (this.owner[i]) this.gold[i] = 0;
-    this.recount();
-    if (init.zone) {
-      const m = this.map, cells = [], d = new Float32Array(this.N);
-      for (let i = 0; i < this.N; i++) if (m.solid[i] === 0) { cells.push(i); d[i] = dist2(i % this.w + 0.5, ((i / this.w) | 0) + 0.5, m.cx, m.cy); }
-      cells.sort((a, b) => d[b] - d[a]);
-      this.zoneCells = cells; this.zoneK = 0;
-      this.zone = { cx: init.zone[0], cy: init.zone[1], r: init.zone[2] };
-      this.advanceStorm(init.storm || 0);
-    }
-    for (const a of init.players) this.applyPlayer(a, performance.now());
-    this.applyPu(init.pu);
-  }
-  applyMeta(meta) {
-    for (const [fid, color, name, skin] of meta.fac) {
-      let f = this.factions[fid];
-      if (!f) { f = this.factions[fid] = { fid, color, name, skin, count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 }; }
-      if (f.color !== color || f.skin !== skin) this.dirty.add(fid);
-      f.color = color; f.name = name; f.skin = skin;
-    }
-    for (let i = 1; i < this.factions.length; i++) if (!this.factions[i]) this.factions[i] = { fid: i, color: '#888', name: '', skin: 'solid', count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 };
-    const seen = new Set();
-    for (const [pid, name, color, skin, trailFx, title, fl, team, deathFx, fid] of meta.pl) {
-      seen.add(pid);
-      let p = this.players[pid - 1];
-      if (!p) p = this.players[pid - 1] = this.blank(pid);
-      Object.assign(p, { name, color, skin, trailFx, title, human: !!(fl & 1), isBot: !(fl & 1), nemesis: fl & 2 ? 1 : null, team, deathFx, fid, gone: false });
-    }
-    for (const p of this.players) if (p && !seen.has(p.pid)) { p.gone = true; p.alive = false; }
-  }
-  blank(pid) {
-    return { pid, fid: pid, name: '', color: '#888', skin: 'c-0', alive: false, outside: false, x: 0, y: 0, rx: 0, ry: 0, angle: 0, vx: 0, vy: 0, trailPts: [], fx: { aegis: 0, frost: 0, surge: 0, dash: 0, star: 0, boost: 0 }, stormT: 0, buf: [], cd: 0, ack: 0, kit: perkKit([], true), speedMul: 1, ex: 0, ey: 0, target: 0, portalCd: 0, ability: { id: 'dash', cd: 0 } };
-  }
-  recount() {
-    for (let f = 1; f < this.factions.length; f++) { const fa = this.factions[f]; fa.count = 0; fa.minX = fa.minY = 1e9; fa.maxX = fa.maxY = -1; }
-    const w = this.w;
-    for (let i = 0; i < this.N; i++) {
-      const o = this.owner[i]; if (!o) continue;
-      const fa = this.factions[o] || (this.factions[o] = { fid: o, color: '#888', name: '', skin: 'solid', count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 });
-      fa.count++; const x = i % w, y = (i - x) / w;
-      if (x < fa.minX) fa.minX = x; if (x > fa.maxX) fa.maxX = x; if (y < fa.minY) fa.minY = y; if (y > fa.maxY) fa.maxY = y;
-    }
-    for (let f = 1; f < this.factions.length; f++) this.dirty.add(f);
-  }
-  setOwner(i, f) {
-    const o = this.owner[i]; if (o === f) return;
-    if (f && this.gold) this.gold[i] = 0;
-    if (o && this.factions[o]) { this.factions[o].count--; this.dirty.add(o); }
-    this.owner[i] = f;
-    if (f) {
-      const fa = this.factions[f] || (this.factions[f] = { fid: f, color: '#888', name: '', skin: 'solid', count: 0, minX: 1e9, minY: 1e9, maxX: -1, maxY: -1 });
-      fa.count++; this.dirty.add(f);
-      const x = i % this.w, y = (i - x) / this.w;
-      if (x < fa.minX) fa.minX = x; if (x > fa.maxX) fa.maxX = x; if (y < fa.minY) fa.minY = y; if (y > fa.maxY) fa.maxY = y;
-    }
-  }
-  advanceStorm(k) { while (this.zoneK < k && this.zoneK < this.zoneCells.length) this.storm[this.zoneCells[this.zoneK++]] = 1; }
-  applyPlayer(a, now) {
-    const pid = a[0];
-    let p = this.players[pid - 1]; if (!p) p = this.players[pid - 1] = this.blank(pid);
-    const F = Wire.FLAG, fl = a[4];
-    const wasAlive = p.alive;
-    p.x = a[1] / 100; p.y = a[2] / 100; p.angle = a[3] / 1000; p.vx = a[5] / 100; p.vy = a[6] / 100; p.cd = a[7] / 10; p.ack = a[8];
-    p.alive = !!(fl & F.alive); p.outside = !!(fl & F.outside);
-    p.fx.aegis = fl & F.aegis ? 1 : 0; p.fx.frost = fl & F.frost ? 1 : 0; p.fx.surge = fl & F.surge ? 1 : 0; p.fx.dash = fl & F.dash ? 1 : 0; p.fx.star = fl & F.star ? 1 : 0; p.fx.boost = fl & F.boost ? 1 : 0;
-    p.stormT = fl & F.storm ? 1 : 0;
-    p.ability.cd = p.cd;
-    const mode = a[9];
-    if (mode === 2) { p.trailPts = []; Wire.unpts(a.slice(10), p.trailPts); }
-    else if (mode === 1) Wire.unpts(a.slice(10), p.trailPts);
-    if (!p.alive || !wasAlive) { p.buf = []; p.rx = p.x; p.ry = p.y; }
-    p.buf.push({ t: now, x: p.x, y: p.y, a: p.angle });
-    if (p.buf.length > 12) p.buf.shift();
-  }
-  applyPu(list) { if (!list) return; this.powerups = list.map(([id, type, x, y]) => ({ id, type, x: x / 10, y: y / 10 })); }
-  applySnap(s, now) {
-    this.tick = s.k; this.timeLeft = s.tl;
-    if (s.meta) this.applyMeta(s.meta);
-    if (s.c) { const c = s.c; for (let k = 0; k < c.length; k += 3) { const st = c[k], n = c[k + 1], o = c[k + 2]; for (let i = st; i < st + n; i++) this.setOwner(i, o); } }
-    for (const a of s.p) this.applyPlayer(a, now);
-    if (s.pu) this.applyPu(s.pu);
-    if (s.z !== undefined && this.zone) { this.zone.r = s.z; this.advanceStorm(s.zk); }
-    this._rank = this.ranking();
-    return s.e || [];
-  }
-  // smooth remote players ~100ms in the past
-  interpolate(now, skipPid) {
-    const rt = now - 110;
-    for (const p of this.players) {
-      if (!p || !p.alive || p.pid === skipPid) continue;
-      const b = p.buf; if (!b.length) continue;
-      let i = b.length - 1;
-      while (i > 0 && b[i - 1].t > rt) i--;
-      const A = b[Math.max(0, i - 1)], B = b[i];
-      if (!A || A === B || rt >= B.t) {
-        // extrapolate a little past the newest sample
-        const dt = clamp((rt - B.t) / 1000, 0, 0.12);
-        p.rx = B.x + p.vx * dt; p.ry = B.y + p.vy * dt; p.angle = B.a;
-      } else {
-        const t = clamp((rt - A.t) / (B.t - A.t), 0, 1);
-        p.rx = lerp(A.x, B.x, t); p.ry = lerp(A.y, B.y, t); p.angle = A.a + angDiff(A.a, B.a) * t;
-      }
-    }
-  }
-}
-ClientWorld.prototype.ranking = World.prototype.ranking;
-
+// The joining side of every room: the LASSO server, a browser hosting online, or a nearby captain.
+// kind 'server' talks over the Online socket; 'p2p' finds its host through the trackers; 'near' answers a
+// captain's scanned code.
 class NetClient {
-  // code: a 5-letter room code (online), or null for a local party where the caller supplies the link
-  constructor(game, code) {
-    this.game = game; this.code = code ? NET.cleanCode(code) : null;
+  constructor(game, code, kind) {
+    this.game = game; this.code = code ? NET.cleanCode(code) : null; this.kind = kind;
     this.seq = 0; this.hist = []; this.connected = false; this.ping = 0; this.links = new Map();
-    if (!this.code) return;
+    this.seat = null; this.pub = false; this.pool = false; this.name = '';
+  }
+  // ----- the LASSO server -----
+  serverJoin(code) { this.kind = 'server'; this.code = NET.cleanCode(code); Online.room = this; Online.send({ t: 'join', code: this.code }); }
+  serverMake(o) { this.kind = 'server'; Online.room = this; Online.send({ t: 'make', name: o.name || '', pub: !!o.pub, settings: o.settings || {}, keep: o.keep || undefined }); }
+  onServer(m) {
+    if (m.t === 'made') { this.code = m.code; if (m.token) Progress.keepRoom(m.code, m.token, m.name || ''); }
+    if (m.t === 'made' || m.t === 'joined') { this.code = m.code; this.onOpen(); return; }
+    if (m.t === 'nope') this.game.onNet('nope', { why: m.why, code: this.code });
+  }
+  // the server socket dropped: try to get back in for a little while, keeping our seat
+  onSocketLost() {
+    if (this.closed || this.kind !== 'server') return;
+    this.connected = false; clearInterval(this.pingTimer);
+    if (!this.seat) { this.game.onNet('disconnected', {}); return; }
+    this.game.onNet('reconnecting', {});
+    const t0 = performance.now();
+    const again = async () => {
+      if (this.closed || Online.room !== this) return;
+      if (await Online.connect()) { Online.send({ t: 'join', code: this.code }); return; }
+      if (performance.now() - t0 > 25000) { this.game.onNet('disconnected', {}); return; }
+      this.retry = setTimeout(again, 1500);
+    };
+    this.retry = setTimeout(again, 600);
+  }
+  // ----- peer to peer, online: find the host through the trackers -----
+  dialP2P(wait = 20000) {
+    this.kind = 'p2p';
     this.tracker = new Tracker(this.code, {
       open: () => this.dial(),
-      error: e => game.onNet('error', { e }),
-      closed: () => { if (!this.connected) game.onNet('error', { e: 'relay' }); },
+      error: e => this.game.onNet('error', { e }),
+      closed: () => { if (!this.connected) this.game.onNet('error', { e: 'relay' }); },
       answer: (peer, offerId, sdp) => { const lk = this.links.get(offerId); if (lk && !this.connected) lk.acceptAnswer(sdp).catch(() => {}); },
     });
-    this.dialTimer = setTimeout(() => { if (!this.connected) game.onNet('error', { e: 'noroom' }); }, 20000);
+    this.dialTimer = setTimeout(() => { if (!this.connected) this.game.onNet('error', { e: 'noroom' }); }, wait);
   }
   async dial() {
     if (this.dialing) return; this.dialing = true;
@@ -5670,6 +6167,7 @@ class NetClient {
   async localJoin(text) {
     const d = Sig.unpack(text);
     if (!d || d.type !== 'offer') throw new Error('badcode');
+    this.kind = 'near';
     const old = this.links.get('near'); if (old) old.close();
     const lk = this.makeLink(NET.LAN_ICE);
     this.links.set('near', lk);
@@ -5677,39 +6175,109 @@ class NetClient {
   }
   makeLink(ice) {
     const lk = new Link({
-      open: () => this.onOpen(lk),
+      open: () => { if (this.connected) { lk.close(); return; } this.link = lk; clearTimeout(this.dialTimer); for (const other of this.links.values()) if (other !== lk) other.close(); if (this.tracker) setTimeout(() => this.tracker && this.tracker.close(), 1500); this.onOpen(); },
       msg: (l, data) => { const m = l.parse(data); if (m) this.onMsg(m); },
       close: () => { if (this.link === lk) { this.game.onNet('disconnected', {}); this.close(); } },
-      fail: () => { if (this.link === lk) this.game.onNet('error', { e: 'rtc' }); },
+      fail: () => { if (this.link === lk || !this.link) this.game.onNet('error', { e: 'rtc' }); },
     }, ice);
     return lk;
   }
-  onOpen(lk) {
-    if (this.connected) { lk.close(); return; }
-    this.connected = true; this.link = lk; clearTimeout(this.dialTimer);
-    for (const other of this.links.values()) if (other !== lk) other.close();
-    if (this.tracker) setTimeout(() => this.tracker && this.tracker.close(), 1500); // signalling is done
+  // ----- either way -----
+  onOpen() {
+    this.connected = true;
     const S = Progress.S;
-    this.send({ t: 'hello', v: C.PROTOCOL, name: this.game.playerName(), skin: S.eq.skin, trail: S.eq.trail, death: S.eq.death, title: S.eq.title, level: S.level, asc: S.asc, verified: !S.flags.tampered, perks: S.eq.perks, ability: S.eq.ability });
+    this.send({ t: 'hello', v: C.PROTOCOL, name: this.game.playerName(), skin: S.eq.skin, trail: S.eq.trail, death: S.eq.death, title: S.eq.title, level: S.level, asc: S.asc, verified: !S.flags.tampered, perks: S.eq.perks, ability: S.eq.ability, seat: this.seat || undefined });
+    clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => this.send({ t: 'ping', c: performance.now() }), 2000);
   }
   onMsg(m) {
+    if (!m || typeof m.t !== 'string') return;
     switch (m.t) {
-      case 'welcome': this.game.onNet('joined', { code: m.code }); break;
+      case 'welcome': {
+        const back = !!this.seat && this.game.state === 'play';
+        this.seat = typeof m.seat === 'string' ? m.seat : null; this.me = m.you; this.pub = !!m.pub; this.pool = !!m.pool; this.name = typeof m.name === 'string' ? m.name : '';
+        if (typeof m.code === 'string') this.code = m.code;
+        this.game.onNet(back ? 'reconnected' : 'joined', { code: this.code });
+        break;
+      }
       case 'lobby': this.game.onNet('lobby', m); break;
-      case 'init': this.world = new ClientWorld(m); this.you = m.you; this.hist = []; this.game.onNet('init', { world: this.world, you: m.you }); break;
+      case 'init': this.world = new ClientWorld(m); this.you = m.you; this.hist = []; this.game.onNet('init', { world: this.world, you: m.you, pause: m.pause }); break;
       case 's': if (this.world) { const ev = this.world.applySnap(m, performance.now()); this.game.onNet('snap', { events: ev, snap: m }); } break;
       case 'end': this.game.onNet('end', m); break;
+      case 'pause': this.game.onNet('pause', m); break;
+      case 'note': this.game.onNet('note', m); break;
       case 'emote': this.game.onNet('emote', m); break;
       case 'pong': this.ping = Math.round(performance.now() - m.c); this.send({ t: 'rtt', ms: this.ping }); break;
-      case 'kick': this.game.onNet('kicked', m); break;
-      case 'bye': this.game.onNet('disconnected', {}); break;
+      case 'kick': this.closed = true; this.game.onNet('kicked', m); break;
+      case 'bye': this.closed = true; this.game.onNet('disconnected', {}); break;
     }
   }
-  send(o) { if (this.link) this.link.send(o); }
+  send(o) { if (this.kind === 'server') { if (this.connected) Online.send(o); } else if (this.link) this.link.send(o); }
   input(target) { this.seq++; this.hist.push({ s: this.seq, a: target }); if (this.hist.length > 120) this.hist.shift(); if (this.seq % 2 === 0) this.send({ t: 'in', s: this.seq, a: Math.round(target * 1000) / 1000 }); return this.seq; }
-  close() { clearInterval(this.pingTimer); clearTimeout(this.dialTimer); if (this.link) this.link.close(); for (const lk of this.links.values()) lk.close(); if (this.tracker) { this.tracker.close(); this.tracker = null; } }
+  close() {
+    if (this.kind === 'server' && Online.room === this) { Online.send({ t: 'leave' }); Online.room = null; }
+    this.closed = true; this.connected = false;
+    clearInterval(this.pingTimer); clearTimeout(this.dialTimer); clearTimeout(this.retry);
+    if (this.link) this.link.close(); for (const lk of this.links.values()) lk.close();
+    if (this.tracker) { this.tracker.close(); this.tracker = null; }
+  }
 }
+
+// The LASSO server (on skywalker, published through Tailscale Funnel): public pools, online rooms that
+// run on the server, and the list of public rooms. One WebSocket carries both the lobby and your room, so
+// it works on any network that can open a web page. If it can't be reached, rooms fall back to peer to peer.
+const Online = {
+  ws: null, state: 'idle', room: null, rooms: [], peeks: new Map(), subs: new Set(), why: '',
+  url() {
+        return NET.SERVER;
+  },
+  connect() {
+    if (this.state === 'open' && this.ws && this.ws.readyState === 1) return Promise.resolve(true);
+    if (this.pending) return this.pending;
+    if (navigator.onLine === false || typeof WebSocket === 'undefined') { this.state = 'down'; this.why = 'offline'; return Promise.resolve(false); }
+    this.state = 'connecting'; this.emit('state');
+    this.pending = new Promise(res => {
+      let ws, done = false;
+      const finish = ok => { if (done) return; done = true; clearTimeout(to); this.pending = null; res(ok); this.emit('state'); };
+      try { ws = new WebSocket(this.url()); } catch (e) { this.state = 'down'; this.why = 'blocked'; return finish(false); }
+      this.ws = ws;
+      const to = setTimeout(() => { if (this.state !== 'open') { this.state = 'down'; this.why = 'timeout'; try { ws.close(); } catch (e) { /* ignore */ } finish(false); } }, 7000);
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hi', v: C.PROTOCOL, app: VERSION }));
+      ws.onmessage = e => {
+        if (typeof e.data !== 'string' || e.data.length > 2e6) return;
+        let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (!m || typeof m.t !== 'string') return;
+        if (m.t === 'hi') { this.state = 'open'; this.why = ''; this.motd = typeof m.motd === 'string' ? m.motd.slice(0, 200) : ''; finish(true); if (this.watching) this.send({ t: 'watch', on: 1 }); return; }
+        if (m.t === 'old') { this.state = 'down'; this.why = 'version'; try { ws.close(); } catch (err) { /* ignore */ } finish(false); return; }
+        this.onMsg(m);
+      };
+      ws.onerror = () => {};
+      ws.onclose = () => {
+        if (this.ws === ws) this.ws = null;
+        const was = this.state;
+        if (was !== 'down') { this.state = 'down'; this.why = this.why || 'closed'; }
+        finish(false);
+        if (was === 'open' && this.room) this.room.onSocketLost();
+      };
+    });
+    return this.pending;
+  },
+  send(o) { const ws = this.ws; if (!ws || ws.readyState !== 1) return false; ws.send(typeof o === 'string' ? o : JSON.stringify(o)); return true; },
+  onMsg(m) {
+    switch (m.t) {
+      case 'rooms': this.rooms = Array.isArray(m.rooms) ? m.rooms.filter(r => r && typeof r.code === 'string').slice(0, 60) : []; this.emit('rooms'); return;
+      case 'peek': if (Array.isArray(m.rooms)) for (const r of m.rooms) if (r && typeof r.code === 'string') this.peeks.set(r.code, r); this.emit('peek'); return;
+      case 'made': case 'joined': case 'nope': if (this.room) this.room.onServer(m); return;
+      case 'busy': this.emit('busy'); if (this.room && !this.room.connected) this.room.game.onNet('error', { e: 'busy' }); return;
+    }
+    if (this.room) this.room.onMsg(m);
+  },
+  // the friends screen subscribes to the public list while it is open
+  watch(on) { this.watching = on; if (on) this.connect().then(ok => { if (ok) this.send({ t: 'watch', on: 1 }); }); else this.send({ t: 'watch', on: 0 }); },
+  peek(codes) { if (codes.length) this.send({ t: 'peek', codes: codes.slice(0, 20) }); },
+  on(fn) { this.subs.add(fn); return () => this.subs.delete(fn); },
+  emit(type) { for (const f of this.subs) { try { f(type); } catch (e) { /* a closed screen */ } } },
+};
 
 // ---- 11-ui.js ----
 // ---------- DOM UI: menus, HUD, modals ----------
@@ -6555,52 +7123,116 @@ const UI = {
     const codeIn = h('input', { type: 'text', class: 'code-input', maxlength: '5', placeholder: 'CODE', 'aria-label': 'Room code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
     const join = () => { const c = NET.cleanCode(codeIn.value); if (c.length !== 5) return this.toast('Room codes have 5 letters'); Game.joinRoom(c); };
     codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
-    const offline = !navigator.onLine || !window.RTCPeerConnection;
-    const note = offline ? h('div', { class: 'card', style: { background: 'var(--sun)' } }, icon('wifi', 'ico ico--lg'), h('div', { class: 'grow' }, h('div', { class: 't1' }, navigator.onLine ? 'Online rooms are not available in this browser' : 'You are offline'), h('div', { class: 't2' }, 'Phones next to you can still play together with a nearby party. Create room starts a match with bots in every seat.'))) : null;
+    const offline = navigator.onLine === false;
+    const status = h('div');
+    const list = h('div', { class: 'panel arenas pools', 'aria-live': 'off' });
+    const saved = h('div');
+    const modeName = id => MODES[id] ? MODES[id].name : '';
+    const mapName = id => id === 'random' ? 'a random map' : (MAPS.find(m => m.id === id) || { name: 'a mystery map' }).name;
+    const star = (code, name) => {
+      const on = Progress.isSaved(code);
+      return h('button', { class: 'pool-star', 'aria-pressed': String(on), 'aria-label': on ? `Remove ${name} from saved rooms` : `Save ${name}`, onclick: e => { e.stopPropagation(); Progress.saveRoom(code, name, !Progress.S.pools.some(p => p.code === code)); draw(); } }, icon(on ? 'star' : 'starOff'));
+    };
+    const row = r => h('div', { class: 'arena pool' },
+      star(r.code, r.name),
+      h('div', { class: 'grow' }, h('div', { class: 't1' }, r.name || `Room ${r.code}`, r.pool ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, 'Always on') : null),
+        h('div', { class: 't2' }, r.pool ? (r.players ? `Arena rounds, back to back. ${r.players} of ${r.max || 8} people, bots in the other seats.` : 'Nobody in yet. Join and the bots start up around you.')
+          : `${modeName(r.mode)} on ${mapName(r.map)}. ${r.players} of ${r.max || 8} people${r.bots ? ' plus bots' : ''}, ${r.state === 'playing' ? 'playing now' : 'in the lobby'}.`)),
+      h('button', { class: 'btn btn--small btn--sun', disabled: r.players >= (r.max || 8), onclick: () => Game.joinRoom(r.code) }, r.players >= (r.max || 8) ? 'Full' : 'Join'));
+    const draw = () => {
+      if (!list.isConnected && list.dataset.drawn) return;
+      list.dataset.drawn = '1';
+      const st = Online.state;
+      status.replaceChildren(st === 'open' || st === 'connecting' || st === 'idle' ? '' : h('div', { class: 'card', style: { background: 'var(--sun)' } }, icon('wifi', 'ico ico--lg'), h('div', { class: 'grow' },
+        h('div', { class: 't1' }, offline ? 'You are offline' : Online.why === 'version' ? 'This copy of LASSO is out of date' : 'The LASSO server is out of reach'),
+        h('div', { class: 't2' }, offline ? 'Phones next to you can still play together with a nearby party. Create room starts a match with bots in every seat.'
+          : Online.why === 'version' ? 'Refresh the page (or download the offline file again) to play in online rooms. Until then, rooms are hosted on your device.'
+            : 'Rooms are hosted on your device instead, peer to peer, and public rooms are off until the server is back.')),
+        offline ? null : h('button', { class: 'btn btn--small', onclick: () => { Online.why = ''; Online.connect().then(() => Online.watch(true)); draw(); } }, icon('refresh'), 'Retry')));
+      const rooms = Online.rooms;
+      if (st === 'open') list.replaceChildren(...(rooms.length ? rooms.map(row) : [h('div', { class: 'arena' }, h('b', { class: 'n' }, icon('users')), h('div', { class: 'grow' }, h('div', { class: 't1' }, 'No public rooms right now'), h('div', { class: 't2' }, 'Host one below and switch it to Public.')))]));
+      else list.replaceChildren(h('div', { class: 'arena' }, h('b', { class: 'n' }, icon('wifi')), h('div', { class: 'grow' }, h('div', { class: 't1' }, st === 'connecting' || st === 'idle' ? 'Looking for public rooms...' : 'Public rooms are unavailable'), h('div', { class: 't2' }, st === 'connecting' || st === 'idle' ? 'Reaching the LASSO server' : 'They need the LASSO server.'))));
+      // saved rooms: the ones you starred and the ones you opened yourself
+      const mine = S.myRooms.map(r => ({ code: r.code, name: r.name, mine: r.token })), starred = S.pools.filter(p => !mine.some(m => m.code === p.code)).map(p => ({ code: p.code, name: p.name }));
+      const all = mine.concat(starred);
+      saved.replaceChildren(...(all.length ? [h('h2', { class: 'h3' }, 'Saved rooms'), h('div', { class: 'panel arenas pools' }, all.map(r => {
+        const pk = Online.peeks.get(r.code), live = pk && pk.open;
+        return h('div', { class: 'arena pool' },
+          r.mine ? h('b', { class: 'n' }, icon('crown')) : star(r.code, r.name),
+          h('div', { class: 'grow' }, h('div', { class: 't1' }, r.name || `Room ${r.code}`, h('span', { class: 'tag', style: { marginLeft: '8px' } }, r.code)),
+            h('div', { class: 't2' }, st !== 'open' ? 'Needs the LASSO server' : !pk ? 'Checking...' : live ? `Open now: ${pk.players} of ${pk.max || 8} people` : pk.known ? (r.mine ? 'Asleep. Opening it wakes it up with you in charge.' : 'Asleep. Joining wakes it up.') : 'This room is gone')),
+          st !== 'open' || (pk && !pk.known && !live) ? h('button', { class: 'btn btn--small', onclick: () => { Progress.forgetRoom(r.code); draw(); } }, 'Forget')
+            : h('button', { class: 'btn btn--small btn--sun', onclick: () => r.mine ? Game.hostRoom({ keep: r.mine, pub: true, name: r.name }) : Game.joinRoom(r.code) }, r.mine ? 'Open' : 'Join'));
+      }))] : []));
+    };
+    // host a room: private (code only) or public (listed for everyone)
+    const hostOpt = { pub: false };
+    const nameIn = h('input', { type: 'text', maxlength: '22', placeholder: `${Game.playerName()}'s room`, 'aria-label': 'Room name', autocomplete: 'off', spellcheck: 'false' });
+    const nameField = h('label', { class: 'field', hidden: true }, 'Room name (everyone sees it)', nameIn);
+    const vis = h('div', { class: 'seg' });
+    const drawVis = () => vis.replaceChildren(...[[false, 'Private: code only'], [true, 'Public: listed']].map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(hostOpt.pub === v), onclick: () => { hostOpt.pub = v; nameField.hidden = !v; drawVis(); } }, l)));
+    drawVis();
+    const create = () => {
+      let name = '';
+      if (hostOpt.pub) { name = cleanRoomName(nameIn.value || `${Game.playerName()}'s room`); if (!name) return this.toast('Pick a different room name'); }
+      Game.hostRoom({ pub: hostOpt.pub, name });
+    };
     const nearby = h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Nearby party'),
       h('p', { class: 'muted', style: { margin: 0 } }, 'No internet needed, even in airplane mode. Keep Wi-Fi on and share one Wi-Fi network or a phone hotspot. The captain shows a code, each friend scans it and shows a reply, the captain scans that, and bots fill the empty seats.'),
       h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', onclick: () => Game.partyCaptain() }, icon('crown'), 'Be the captain'), h('button', { class: 'btn', onclick: () => this.partyJoinModal() }, icon('camera'), 'Join a captain')));
-    this.page('Play with friends', [h('p', { class: 'lead' }, 'Start a room and share the code. Friends join from the website, from their phone or from the offline file, as long as they are online. Your device hosts the match and runs the bots. With no connection, bots take the other seats.'), note,
-      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Join a room'), h('label', { class: 'field' }, codeIn), h('button', { class: 'btn btn--sun btn--wide', onclick: join }, 'Join')),
-      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Host a room'), h('p', { class: 'muted', style: { margin: 0 } }, 'Up to 8 players plus bots. Keep this tab open while you host.'), h('button', { class: 'btn btn--sky btn--wide', onclick: () => Game.hostRoom() }, icon('users'), 'Create room')),
+    const scr = this.page('Play with friends', [h('p', { class: 'lead' }, 'Rooms run on the LASSO server, so friends can join from any network: the website, a phone, or the offline file. Public rooms show up here for everyone.'), status,
+      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Join with a code'), h('label', { class: 'field' }, codeIn), h('button', { class: 'btn btn--sun btn--wide', onclick: join }, 'Join')),
+      h('h2', { class: 'h3' }, 'Public rooms'), list, saved,
+      h('div', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' } }, h('h2', { style: { margin: 0, fontSize: '20px' } }, 'Host a room'), h('p', { class: 'muted', style: { margin: 0 } }, 'Up to 8 people plus bots. You pick the game and start it.'), vis, nameField, h('button', { class: 'btn btn--sky btn--wide', onclick: create }, icon('users'), 'Create room')),
       nearby,
     ]);
-    void S;
+    draw();
+    // live list while this screen is open
+    const off = Online.on(type => { if (!list.isConnected) { off(); Online.watch(false); return; } if (type === 'state' && Online.state === 'open') Online.peek(S.myRooms.map(r => r.code).concat(S.pools.map(p => p.code))); draw(); });
+    if (!offline) Online.watch(true);
+    const iv = setInterval(() => { if (!list.isConnected) { clearInterval(iv); off(); Online.watch(false); return; } if (Online.state === 'open') Online.peek(S.myRooms.map(r => r.code).concat(S.pools.map(p => p.code))); }, 8000);
+    if (Online.state === 'open') Online.peek(S.myRooms.map(r => r.code).concat(S.pools.map(p => p.code)));
+    return scr;
   },
-  lobby(info) {
-    const host = !!Game.host, L = info || {};
-    const settings = host ? Game.host.settings : (L.settings || {});
-    const players = host ? Game.host.roster() : (L.players || []);
-    const code = host ? Game.host.code : Game.client ? Game.client.code : '';
-    const link = location.protocol.startsWith('http') ? `${location.origin}${location.pathname}?room=${code}` : '';
+  lobby() {
+    const L = Game.roomInfo();
+    if (!L) return this.go('friends');
+    const boss = !!L.boss, near = !!L.near, settings = L.settings || {}, players = L.players || [], code = L.code || '';
+    const meId = Game.client ? Game.client.me : null;
+    const link = code && !near && location.protocol.startsWith('http') ? `${location.origin}${location.pathname}?room=${code}` : '';
     const share = async () => {
       const text = `Join my LASSO room: ${code}`;
       if (navigator.share && link) { try { await navigator.share({ title: 'LASSO', text, url: link }); return; } catch (e) { /* cancelled */ } }
       try { await navigator.clipboard.writeText(link || code); this.toast(link ? 'Invite link copied' : 'Room code copied', 'sun', 'check'); } catch (e) { this.toast(code); }
     };
-    const plist = h('div', { class: 'plist' }, players.map(p => h('div', { class: 'card' }, SkinArt.preview(SKIN[p.skin] || SKIN['c-0'], 40), h('div', { class: 'grow' }, h('div', { class: 't1' }, p.name, p.host ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, (host ? Game.host.local : Game.client && !Game.client.code) ? 'Captain' : 'Host') : null), h('div', { class: 't2' }, `Level ${p.level}${p.verified ? '' : ', unverified save'}${p.ping ? `, ${p.ping} ms` : ''}`)),
-      host && !p.host ? h('button', { class: 'btn btn--small', onclick: () => { const c = Game.host.clients.get(p.id); if (c) Game.host.kick(c, 'kicked'); } }, 'Kick') : null)));
+    const bossWord = near ? 'Captain' : 'Host';
+    const plist = h('div', { class: 'plist' }, players.map(p => h('div', { class: 'card' }, SkinArt.preview(SKIN[p.skin] || SKIN['c-0'], 40),
+      h('div', { class: 'grow' }, h('div', { class: 't1' }, p.name, p.host ? h('span', { class: 'tag', style: { marginLeft: '8px' } }, bossWord) : null, p.id && p.id === meId ? h('span', { class: 'tag', style: { marginLeft: '8px', background: 'var(--sun)' } }, 'You') : null),
+        h('div', { class: 't2' }, `Level ${p.level}${p.verified ? '' : ', unverified save'}${p.ping ? `, ${p.ping} ms` : ''}${p.away ? ', stepped away' : ''}`)),
+      boss && !p.host && p.id && p.id !== meId ? h('button', { class: 'btn btn--small', onclick: () => Game.roomKick(p.id) }, 'Kick') : null)));
     const set = [];
-    if (host) {
+    if (boss && !L.pool) {
       const s = settings;
-      const seg = (label, key, opts) => h('div', { class: 'field' }, label, h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(s[key] === v), onclick: () => { s[key] = v; Game.host.broadcastLobby(); this.lobby(); } }, l))));
+      const seg = (label, key, opts) => h('div', { class: 'field' }, label, h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(s[key] === v), onclick: () => Game.roomSet(key, v) }, l))));
       set.push(seg('Mode', 'mode', MODE_ORDER.filter(m => m !== 'duel' && m !== 'arena').map(m => [m, MODES[m].name])),
         seg('Map', 'map', MAPS.filter(m => Progress.mapUnlocked(m)).map(m => [m.id, m.name]).concat([['random', 'Random']])),
         seg('Bots', 'bots', [[0, 'None'], [4, '4'], [8, '8'], [12, '12'], [16, '16']]),
         seg('Fair play', 'fair', [[true, 'On: no perks, everyone dashes'], [false, 'Off: perks and abilities']]));
     }
-    const nearP = host ? Game.host.local : Game.client && !Game.client.code, boss = nearP ? 'captain' : 'host';
-    const status = host ? null : h('p', { class: 'lead' }, L.state === 'playing' ? 'A match is running. You will drop in on the next tick.' : `Waiting for the ${boss}. ${MODES[settings.mode] ? MODES[settings.mode].name : ''} on ${(MAPS.find(m => m.id === settings.map) || { name: 'a random map' }).name}, ${settings.bots || 0} bots.`);
-    const near = host ? Game.host.local : Game.client && !Game.client.code;
+    const what = `${MODES[settings.mode] ? MODES[settings.mode].name : ''} on ${(MAPS.find(m => m.id === settings.map) || { name: 'a random map' }).name}`;
+    const status = boss && !L.pool ? null : h('p', { class: 'lead' }, L.pool ? `${what}. Rounds start by themselves, and you drop straight in.` : L.state === 'playing' ? 'A match is running. You will drop in on the next tick.' : `Waiting for the ${bossWord.toLowerCase()}. ${what}, ${settings.bots || 0} bots.`);
+    const where = near ? null : h('p', { class: 'muted lobby-where' }, L.p2p ? `Hosted on ${boss ? 'this device' : 'the host\'s device'}, peer to peer.${boss ? ' Keep LASSO open in front while you host.' : ''}` : `${L.pub ? 'Public room: listed for everyone.' : 'Private room: only people with the code can join.'} Runs on the LASSO server.`);
     const head = near ? [h('h1', { class: 'lobby-code sticker', style: { fontSize: '34px' } }, 'Nearby party'),
-      h('p', { class: 'lead', style: { textAlign: 'center' } }, host ? 'You are the captain. Add phones, pick the game, and everyone plays what you choose.' : 'Connected to the captain. They pick the game.'),
-      host ? h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.partyAddModal() }, icon('camera'), 'Add a phone') : null]
-      : [h('p', { class: 'lead', style: { textAlign: 'center' } }, 'Room code'), h('h1', { class: 'lobby-code sticker' }, code),
-        h('button', { class: 'btn btn--sun btn--wide', onclick: share }, icon('share'), link ? 'Share invite link' : 'Copy code')];
+      h('p', { class: 'lead', style: { textAlign: 'center' } }, boss ? 'You are the captain. Add phones, pick the game, and everyone plays what you choose.' : 'Connected to the captain. They pick the game.'),
+      boss ? h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.partyAddModal() }, icon('camera'), 'Add a phone') : null]
+      : [L.name ? h('p', { class: 'lead', style: { textAlign: 'center' } }, L.name) : h('p', { class: 'lead', style: { textAlign: 'center' } }, 'Room code'), h('h1', { class: 'lobby-code sticker' }, code), where,
+        h('div', { class: 'row' }, h('button', { class: 'btn btn--sun', onclick: share }, icon('share'), link ? 'Share invite' : 'Copy code'),
+          (L.pub || L.pool) && !L.p2p ? (Progress.S.myRooms.some(r => r.code === code) ? h('button', { class: 'btn', disabled: true }, icon('crown'), 'Your saved room')
+            : h('button', { class: 'btn', 'aria-pressed': String(Progress.isSaved(code)), onclick: () => { Progress.saveRoom(code, L.name, !Progress.isSaved(code)); this.lobby(); } }, icon(Progress.isSaved(code) ? 'star' : 'starOff'), Progress.isSaved(code) ? 'Saved' : 'Save room')) : null)];
     this.page(null, [...head,
-      status, h('h2', { class: 'h3' }, `Players (${players.length} of 8)`), plist, set,
-      host ? h('button', { class: 'btn btn--sun btn--play', disabled: false, onclick: () => Game.startHosted() }, icon('play', 'ico ico--lg'), 'Start') : null,
-      h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveRoom(); this.go('friends'); } }, host ? (near ? 'End party' : 'Close room') : (near ? 'Leave party' : 'Leave room'))], { noTabs: true });
+      status, h('h2', { class: 'h3' }, `Players (${players.length} of ${L.max || 8})`), plist, set,
+      boss && !L.pool ? h('button', { class: 'btn btn--sun btn--play', disabled: L.state === 'playing', onclick: () => Game.roomStart() }, icon('play', 'ico ico--lg'), L.state === 'playing' ? 'Match running' : 'Start') : null,
+      h('button', { class: 'btn btn--wide', onclick: () => { Game.leaveRoom(); this.go('friends'); } }, boss ? (near ? 'End party' : L.p2p ? 'Close room' : 'Leave room') : (near ? 'Leave party' : 'Leave room'))], { noTabs: true });
   },
 
   // ---------- nearby party (phone to phone) ----------
@@ -6759,7 +7391,7 @@ const UI = {
         catch (e) { return scanStep(e && e.message === 'gone' ? 'That reply belongs to an older code. Go back, let them scan your code again, then scan their new reply.' : 'That is not a reply code. Their phone shows it after scanning your code.'); }
         status.textContent = 'Connecting...';
         const iv = setInterval(() => {
-          if (!Game.host || !Game.host.clients.has(cl.id)) { clearInterval(iv); if (status.isConnected) status.textContent = 'That phone could not connect. Check you are on the same Wi-Fi or hotspot, then add it again.'; return; }
+          if (!Game.host || !Game.host.room.members.has(cl.id)) { clearInterval(iv); if (status.isConnected) status.textContent = 'That phone could not connect. Check you are on the same Wi-Fi or hotspot, then add it again.'; return; }
           if (cl.profile) {
             clearInterval(iv); if (status.isConnected) this.closeModal();
             this.toast(`${cl.profile.name} joined the party`, 'sun', 'check', true);
@@ -6909,7 +7541,7 @@ const HUD = {
     const rows = open ? rk.slice() : rk.slice(0, 5);
     if (!open && mi >= 5) rows.push(rk[mi]);
     this.board.innerHTML = '';
-    if (rk.length > 5 || w.mode.persistent) this.board.append(h('div', { class: 'bh' }, h('span', null, w.mode.persistent && game.ctx ? `Arena ${game.ctx.arena + 1}` : 'Ranking'), h('span', null, `${rk.length} ${w.mode.teams ? 'crews' : 'players'}`)));
+    if (rk.length > 5 || w.mode.persistent) this.board.append(h('div', { class: 'bh' }, h('span', null, w.mode.persistent && game.client && game.client.name ? game.client.name : w.mode.persistent && game.ctx && Number.isFinite(game.ctx.arena) ? `Arena ${game.ctx.arena + 1}` : 'Ranking'), h('span', null, `${rk.length} ${w.mode.teams ? 'crews' : 'players'}`)));
     const list = h('div', { class: 'rows' });
     rows.forEach(r => {
       const idx = rk.indexOf(r) + 1;
@@ -6943,15 +7575,6 @@ const HUD = {
 
 // ---- 12-main.js ----
 // ---------- game controller: solo matches, hosting, joining, the frame loop ----------
-function skinColor(s) {
-  if (!s) return PALETTE[0];
-  if (s.land) return s.land;
-  const [r, g, b] = hexToRgb(s.a), lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (lum < 0.18) return s.b; // very dark skins paint their land in their accent colour
-  if (lum > 0.93) return s.b;
-  return s.a;
-}
-
 const Game = {
   state: 'menu', world: null, me: null, ctx: null, net: null, host: null, client: null,
   acc: 0, last: 0, timeScale: 1, endT: 0, emotes: new Map(), frameAvg: 16, qualityT: 0,
@@ -6973,6 +7596,8 @@ const Game = {
       if (!document.hidden) this.last = performance.now();
       if (document.hidden && this.net === 'host') this.bgTimer = setInterval(() => this.hostBackgroundStep(), 50);
       else { clearInterval(this.bgTimer); this.bgTimer = null; }
+      // leaving the tab mid-match is stepping away: off the field (or frozen, with only bots), never drifting on
+      if (document.hidden && this.net && this.state === 'play' && !this.netPaused) this.netPause();
     });
     this.attract();
     UI.render();
@@ -7115,28 +7740,8 @@ const Game = {
     return [['rookie', 1], ['pro', 4], ['elite', 4], ['warlord', 1]];
   },
   botSpec(world, ctx, rng, forced) {
-    let tier;
-    if (ctx.conquest) tier = rng.pick(CQ[ctx.conquest].tiers);
-    else tier = rng.weighted(this.tierWeights(ctx).map(([k, w]) => ({ k, w }))).k;
-    if (forced && forced.tier) tier = forced.tier;
-    const used = new Set(world.players.filter(p => p && !p.gone && p.alive).map(p => p.name));
-    let name = rng.pick(BOT_NAMES); for (let t = 0; t < 10 && used.has(name); t++) name = rng.pick(BOT_NAMES);
-    const rar = { rookie: ['common', 'common', 'rare'], pro: ['common', 'rare', 'rare', 'epic'], elite: ['rare', 'epic', 'epic', 'legendary'], warlord: ['epic', 'legendary', 'mythic'] }[tier];
-    const r = rng.pick(rar);
-    const mine = this.me ? this.me.color : null;
-    const usedCols = world.players.filter(p => p && !p.gone && p.alive).map(p => p.color);
-    let skin = null;
-    for (let t = 0; t < 12; t++) {
-      const cand = rng.pick(SKINS.filter(s => s.rarity === r && !s.earned));
-      const col = skinColor(cand);
-      const close = (c) => { const A = hexToRgb(c), B = hexToRgb(col); return Math.abs(A[0] - B[0]) + Math.abs(A[1] - B[1]) + Math.abs(A[2] - B[2]) < 70; };
-      skin = cand;
-      if ((!mine || !close(mine)) && !usedCols.some(close)) break;
-    }
-    const trailFx = tier === 'rookie' ? 'none' : rng.chance(tier === 'pro' ? 0.25 : 0.6) ? rng.pick(TRAILS.filter(t => !t.sig)).id : 'none';
-    const abilities = Object.keys(ABILITIES).filter(id => tier !== 'rookie' || id === 'dash');
-    const spec = { name, color: skinColor(skin), skin: skin.id, trailFx, tier, personality: rng.pick(Object.keys(PERSONALITIES)), ability: rng.pick(abilities), deathFx: rng.pick(DEATHFX).id, isBot: true };
-    return Object.assign(spec, forced || {});
+    const tier = ctx.conquest ? rng.pick(CQ[ctx.conquest].tiers) : pickTier(rng, this.tierWeights(ctx));
+    return botSpecFor(world, rng, tier, forced, this.me ? this.me.color : null);
   },
 
   // ----- solo -----
@@ -7178,16 +7783,7 @@ const Game = {
   playerCount(mode, map) { return map.type === 'mega' && mode.players > 2 ? Math.min(32, Math.round(mode.players * 1.8)) : mode.players; },
   // Team bots: tiers dealt like a draft so both sides are even, and every crew gets a raider, a defender and a builder.
   fillTeams(world, ctx, rng, count) {
-    const order = ['rookie', 'pro', 'elite', 'warlord'];
-    // every third bot is a step up, so even early crews mix rookies with a veteran or two
-    const tiers = Array.from({ length: count }, (_, i) => { const k = rng.weighted(this.tierWeights(ctx).map(([k, w]) => ({ k, w }))).k; return i % 3 === 0 ? order[Math.min(order.indexOf(k) + 1, 3)] : k; })
-      .sort((a, b) => order.indexOf(b) - order.indexOf(a));
-    const roles = ['hunter', 'turtle', 'greedy', 'balanced', 'chaotic'];
-    for (let i = 0; i < count; i++) {
-      const team = world.smallestTeam();
-      const size = world.players.filter(p => p && !p.gone && p.team === team && p.isBot).length;
-      world.addPlayer(this.botSpec(world, ctx, rng, { team, tier: tiers[i], personality: roles[size % roles.length] }));
-    }
+    fillTeamBots(world, rng, count, () => pickTier(rng, this.tierWeights(ctx)), f => this.botSpec(world, ctx, rng, f));
   },
   begin() {
     UI.clear(); UI.closeModal();
@@ -7210,31 +7806,11 @@ const Game = {
     return { pct: Math.max(p.stats.maxPct, fin), finalPct: fin, life: Math.max(p.stats.longestLife, p.alive ? w.time - p.stats.lifeStart : 0), kills: p.stats.kills, place: rk.findIndex(r => r.pid === p.pid) + 1 || 99, won: false };
   },
   summary(w, p, extra = {}) {
-    const f = w.factions[p.fid], finalPct = p.alive ? f.count / w.claimable : 0;
-    const rk = w.ranking(), res = w.result || { reason: 'quit', order: [] };
-    let place;
-    if (w.mode.teams) place = rk.findIndex(r => r.team === p.team) + 1;
-    else if (w.modeId === 'royale') place = (res.order.indexOf(p.pid) + 1) || rk.length;
-    else if ((w.modeId === 'classic' || w.mode.persistent) && !p.alive) place = Math.min(p.stats.bestRank, rk.length);
-    else place = rk.findIndex(r => r.pid === p.pid) + 1 || rk.length;
-    let won = false;
-    if (w.result) {
-      if (w.mode.persistent) won = res.winner === p.pid;
-      else if (w.modeId === 'classic') won = res.reason === 'domination' && p.alive;
-      else if (w.modeId === 'royale') won = res.order[0] === p.pid && p.alive;
-      else if (w.mode.teams) won = res.winnerTeam === p.team;
-      else if (w.modeId === 'duel') won = res.reason === 'last' ? p.alive : place === 1 && finalPct > 0;
-      else won = place === 1 && finalPct > 0;
-    }
-    const st = p.stats;
-    return Object.assign({
-      mode: w.modeId, theme: w.map.def.theme, mapId: (this.ctx && this.ctx.mapId) || null,
-      pct: Math.max(st.maxPct, finalPct), finalPct, gold: st.gold || 0, mapType: w.map.type, kills: st.kills, captures: st.captures, cells: st.cells, powerups: st.powerups, abilities: st.abilities,
-      combo: st.bestCombo, life: Math.max(st.longestLife, p.alive ? w.time - st.lifeStart : 0), place, players: rk.length, won, reason: res.reason,
-      died: !p.alive, cause: this.myDeath ? this.myDeath.cause : null, killedBy: st.killedBy, duration: p.joinT != null ? w.time - p.joinT : w.time,
-      arena: w.mode.persistent ? (this.ctx && this.ctx.arena) + 1 : 0, arenaWinner: w.mode.persistent && res.winner && res.winner !== p.pid ? (w.players[res.winner - 1] || {}).name : null, realDuration: (performance.now() - this.startReal) / 1000,
-      nemesisDefeated: this.nemesisDefeated, multiplayer: !!this.net, conquest: this.ctx && this.ctx.conquest, daily: this.ctx && this.ctx.daily, score: st.score, team: p.team,
-    }, extra);
+    return matchSummary(w, p, Object.assign({
+      mapId: (this.ctx && this.ctx.mapId) || null, cause: this.myDeath ? this.myDeath.cause : null,
+      arena: w.mode.persistent ? (this.ctx && this.ctx.arena) + 1 : 0, realDuration: (performance.now() - this.startReal) / 1000,
+      nemesisDefeated: this.nemesisDefeated, multiplayer: !!this.net, conquest: this.ctx && this.ctx.conquest, daily: this.ctx && this.ctx.daily,
+    }, extra));
   },
   endSolo() {
     const w = this.world, p = this.me;
@@ -7253,10 +7829,7 @@ const Game = {
   },
   pause() {
     if (this.state !== 'play') return;
-    if (this.net) { // online matches keep running; just show the menu
-      UI.modal([h('h2', null, 'Menu'), h('p', null, 'The match keeps running while this is open.'), h('button', { class: 'btn btn--sun btn--wide', onclick: () => UI.closeModal() }, 'Back to the match'), h('button', { class: 'btn btn--wide', onclick: () => UI.settings() }, 'Settings'), h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.closeModal(); this.leaveRoom(); UI.go('friends'); } }, this.net === 'host' ? 'Close the room' : 'Leave the match')]);
-      return;
-    }
+    if (this.net) { if (this.netPaused) this.netResume(); else this.netPause(); return; }
     this.state = 'paused'; this.input.reset();
     this.pauseMenu();
   },
@@ -7274,7 +7847,7 @@ const Game = {
   },
 
   // ----- online -----
-  // With no connection (or no peer-to-peer support) a "room" becomes a match where bots take every other seat.
+  // With no connection at all a "room" becomes a match where bots take every other seat.
   offlineRoom(settings) {
     const s = settings || (this.host && this.host.settings) || { mode: 'blitz', map: 'first-loop' };
     this.leaveNet(); UI.closeModal();
@@ -7282,21 +7855,38 @@ const Game = {
     this.startSolo({ mode: MODES[s.mode] ? s.mode : 'blitz', def: { ...def }, mapId: def.id, offlineRoom: true });
     HUD.banner('No connection: bots are playing as your friends', 3200, 400);
   },
-  hostRoom() {
-    if (!window.RTCPeerConnection || !navigator.onLine) return this.offlineRoom();
-    this.leaveNet();
-    UI.modal([h('h2', null, 'Opening a room'), h('p', null, 'Reaching the matchmaking relay...')], false);
-    const code = NET.makeCode();
-    this.host = new Host(this, code);
-    this.hostTries = (this.hostTries || 0);
+  // Rooms run on the LASSO server when it can be reached, so they work from any network and nobody's phone
+  // has to carry the match. If it can't be reached, this device hosts the room itself, peer to peer.
+  // opts: { pub, name, keep } (keep: a saved room's token, to open it again under the same code)
+  async hostRoom(opts = {}) {
+    this.leaveNet(); const tok = this.netTok;
+    UI.modal([h('h2', null, 'Opening a room'), h('p', null, 'Reaching the LASSO server...')], false);
+    if (await Online.connect()) {
+      if (tok !== this.netTok) return;
+      this.client = new NetClient(this, null, 'server'); this.client.making = opts; this.client.serverMake(opts);
+      return;
+    }
+    if (tok === this.netTok) this.hostP2P(opts);
   },
-  joinRoom(code) {
+  hostP2P(opts = {}) {
+    if (!window.RTCPeerConnection || navigator.onLine === false) return this.offlineRoom();
+    this.leaveNet();
+    UI.modal([h('h2', null, 'Opening a room'), h('p', null, (opts.pub ? 'The LASSO server is out of reach, so public rooms are off for now. This device hosts a private room instead. ' : 'The LASSO server is out of reach, so this device hosts the room. ') + 'Reaching the matchmaking relay...')], false);
+    this.host = new Host(this, NET.makeCode());
+  },
+  async joinRoom(code) {
     code = NET.cleanCode(code);
     if (code.length !== 5) return UI.toast('Room codes have 5 letters');
-    if (!window.RTCPeerConnection || !navigator.onLine) return this.offlineRoom();
-    this.leaveNet();
-    UI.modal([h('h2', null, `Joining ${code}`), h('p', null, 'Finding the host...'), h('button', { class: 'btn btn--wide', onclick: () => { this.leaveNet(); UI.closeModal(); UI.go('friends'); } }, 'Cancel')], false);
-    this.client = new NetClient(this, code);
+    this.leaveNet(); const tok = this.netTok;
+    UI.modal([h('h2', null, `Joining ${code}`), h('p', null, 'Finding the room...'), h('button', { class: 'btn btn--wide', onclick: () => { this.leaveNet(); UI.closeModal(); UI.go('friends'); } }, 'Cancel')], false);
+    if (await Online.connect()) {
+      if (tok !== this.netTok) return;
+      this.client = new NetClient(this, code, 'server'); this.client.serverJoin(code);
+      return;
+    }
+    if (tok !== this.netTok) return;
+    if (!window.RTCPeerConnection || navigator.onLine === false) return this.offlineRoom();
+    this.client = new NetClient(this, code, 'p2p'); this.client.dialP2P();
   },
   // ---- nearby party: phones on one Wi-Fi or hotspot, handshake by QR, no internet ----
   partyCaptain() {
@@ -7308,92 +7898,149 @@ const Game = {
   async partyJoin(text) {
     if (!window.RTCPeerConnection) throw new Error('rtc');
     if (!Sig.unpack(text) || Sig.unpack(text).type !== 'offer') throw new Error('badcode');
-    if (!this.client || this.client.code) { this.leaveNet(); this.client = new NetClient(this, null); }
+    if (!this.client || this.client.kind !== 'near') { this.leaveNet(); this.client = new NetClient(this, null, 'near'); }
     return this.client.localJoin(text);
   },
   partyCode(fresh) { return this.host && this.host.local ? this.host.localOffer(fresh) : Promise.reject(new Error('gone')); },
   partyAdd(text) { return this.host && this.host.local ? this.host.acceptLocalAnswer(text) : Promise.reject(new Error('gone')); },
   leaveNet() {
+    this.netTok = (this.netTok || 0) + 1;
     if (this.host) { this.host.close(); this.host = null; }
     if (this.client) { this.client.close(); this.client = null; }
-    if (this.net) { this.net = null; }
+    this.net = null; this.netPaused = null; this.lastLobby = null;
   },
   leaveRoom() {
     this.leaveNet();
+    if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
     if (this.state === 'play' || this.state === 'paused' || this.state === 'results') { this.state = 'menu'; this.touch.hidden = true; this.input.enabled = false; HUD.hide(); this.attract(); }
     UI.tab = 'friends';
   },
+  // what the lobby screen shows, whoever runs the room
+  roomInfo() {
+    if (this.host) return Object.assign(this.host.room.lobbyInfo(), { boss: true, near: this.host.local, p2p: true });
+    if (this.client) return Object.assign({ players: [], settings: {}, state: 'lobby' }, this.lastLobby || {}, { boss: !!(this.lastLobby && this.lastLobby.boss), near: this.client.kind === 'near', p2p: this.client.kind !== 'server', code: this.client.code });
+    return null;
+  },
+  roomSet(k, v) {
+    if (this.host) { this.host.room.settings = Room.cleanSettings({ [k]: v }, this.host.settings); this.host.broadcastLobby(); UI.lobby(); }
+    else if (this.client) this.client.send({ t: 'set', s: { [k]: v } });
+  },
+  roomStart() { if (this.host) this.startHosted(); else if (this.client) this.client.send({ t: 'start' }); },
+  roomKick(id) { if (this.host) this.host.kick(id); else if (this.client) this.client.send({ t: 'kick', id }); },
   startHosted() {
     const H = this.host; if (!H) return;
-    const s = H.settings, S = Progress.S;
-    const rng = new RNG((Math.random() * 1e9) >>> 0);
-    let def = MAPS.find(m => m.id === s.map);
-    if (!def) def = { id: 'random', name: 'Random', shape: rng.pick(SHAPE_ORDER), theme: rng.pick(THEME_ORDER), hazard: rng.pick(HAZARD_ORDER), type: rng.chance(0.4) ? rng.pick(TYPE_ORDER) : 'standard' };
-    const mode = MODES[s.mode];
-    const humans = 1 + [...H.clients.values()].filter(c => c.profile).length;
-    const size = C.MAP_SIZE * (mode.size || 1) * clamp(Math.sqrt((humans + s.bots) / 14), 0.75, 1.25);
-    const map = Maps.build({ ...def, seed: rng.int(1, 1e9), size });
-    const world = new World({ map, mode: s.mode, seed: rng.int(1, 1e9), fair: s.fair, humanRespawn: s.mode !== 'royale', timer: s.mode === 'classic' ? 360 : 0, botCfg: botConfig(Progress.S.settings), botFactory: w => this.botSpec(w, { mp: true }, rng) });
-    const skin = SKIN[S.eq.skin] || SKIN['c-3'];
+    H.room.botCfg = botConfig(Progress.S.settings);
+    const world = H.room.start(); if (!world) return;
+    this.world = world; this.ctx = { mode: H.settings.mode, def: world.map.def, mp: true }; this.attractMode = false; this.net = 'host';
+    this.begin();
+  },
+  // the hosting browser's own player, added by Room.start before everyone else
+  addLocalPlayer(world) {
+    const S = Progress.S, skin = SKIN[S.eq.skin] || SKIN['c-3'];
     const me = world.addPlayer({ name: this.playerName(), skin: skin.id, color: skinColor(skin), trailFx: S.eq.trail, title: TITLE[S.eq.title] ? TITLE[S.eq.title].name : '', perks: S.eq.perks, ability: S.eq.ability, netId: 'host' });
     me.deathFx = S.eq.death;
     this.me = me;
-    this.world = world; this.ctx = { mode: s.mode, def, mp: true }; this.attractMode = false; this.net = 'host';
-    H.start(world);
-    let bots = s.bots;
-    if (map.type === 'mega') bots = Math.min(28 - humans, bots * 2);
-    if (mode.teams) {
-      while ((humans + bots) % mode.teams || humans + bots < mode.teams * 2) bots++; // even sides: bots fill the gaps
-      this.fillTeams(world, { mp: true }, rng, bots);
-    } else for (let i = 0; i < bots; i++) world.addPlayer(this.botSpec(world, { mp: true }, rng));
-    for (const p of world.players) if (p && p.isBot && !p.deathFx) p.deathFx = 'pop';
-    H.metaVer++;
-    this.begin();
+    return me;
   },
   hostBackgroundStep() {
     if (this.state !== 'play' || this.net !== 'host') return;
     for (let i = 0; i < 3; i++) this.simTick();
   },
+  // Pausing with other people in the match takes you off the field until you come back; with only bots it
+  // freezes the match. The Room decides which and tells us (showNetPause).
+  netPause() {
+    if (this.net === 'host') this.host.room.pause(null);
+    else if (this.client) { this.client.send({ t: 'pause' }); this.showNetPause({ on: 1, kind: 'wait' }); }
+  },
+  netResume() {
+    if (this.net === 'host') this.host.room.resume(null);
+    else if (this.client) this.client.send({ t: 'resume' });
+  },
+  showNetPause(st) {
+    if (!st || !st.on) {
+      if (!this.netPaused) return;
+      this.netPaused = null;
+      if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
+      this.acc = 0; this.last = performance.now(); this.input.reset();
+      return;
+    }
+    if (this.state !== 'play') return;
+    if (this.netPaused === st.kind && UI.netPauseOpen) return;
+    this.netPaused = st.kind; this.input.reset();
+    const msg = st.kind === 'freeze' ? 'Only bots are playing with you, so the match waits for you.'
+      : st.kind === 'bench' ? 'You are off the field while the others keep playing. Your land stays where it is, and you come back where your trail started.'
+        : 'Stepping off the field...';
+    const host = this.net === 'host';
+    UI.modal([h('h2', null, 'Paused'), h('p', null, msg),
+      h('button', { class: 'btn btn--sun btn--wide', onclick: () => this.netResume() }, icon('play'), 'Resume'),
+      h('button', { class: 'btn btn--wide', onclick: () => { UI.netPauseOpen = false; UI.settings(); UI.onModalClose = () => { if (this.netPaused) { const k = this.netPaused; this.netPaused = null; this.showNetPause({ on: 1, kind: k }); } }; } }, 'Settings'),
+      h('button', { class: 'btn btn--gum btn--wide', onclick: () => { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); this.leaveRoom(); UI.go('friends'); } }, host ? (this.host.local ? 'End the party' : 'Close the room') : 'Leave the match')], false);
+    UI.netPauseOpen = true;
+  },
   sendEmote(i) {
-    if (this.net === 'host') { this.host.broadcast({ t: 'emote', pid: this.me.pid, id: i }); this.showEmote(this.me.pid, i); }
-    else if (this.client) { this.client.send({ t: 'emote', id: i }); }
+    if (this.net === 'host') this.host.room.emote(this.me.pid, i);
+    else if (this.client) this.client.send({ t: 'emote', id: i });
   },
   showEmote(pid, id) { this.emotes.set(pid, { text: EMOTES[id], t: 2.4 }); },
   onNet(type, d) {
     switch (type) {
       case 'host-open': UI.closeModal(); UI.tab = 'friends'; UI.lobby(); if (d.local && this.host) this.host.localOffer().catch(() => {}); break; // first code ready before Add a phone
-      case 'roster': if (this.state !== 'play' && this.host) UI.lobby(); if (d.left && this.state === 'play') HUD.feed(`<b>${HUD.esc(d.left)}</b> left`); break;
-      case 'joined': UI.closeModal(); UI.toast('Joined the room', 'sun', 'check'); break;
-      case 'lobby': this.lastLobby = d; if (this.state !== 'play' && this.state !== 'results') UI.lobby(d); break;
+      case 'roster': if (this.state !== 'play' && this.state !== 'results' && this.host) UI.lobby(); if (d.left && this.state === 'play') HUD.feed(`<b>${HUD.esc(d.left)}</b> left`); break;
+      case 'joined': UI.closeModal(); UI.toast(this.client && this.client.making ? 'Room open' : 'Joined the room', 'sun', 'check'); break;
+      case 'reconnecting': if (this.state === 'play') HUD.say('Reconnecting', 'Your seat is held for 30 seconds', 0); else UI.toast('Reconnecting...'); break;
+      case 'reconnected': if (this.state === 'play') HUD.say('Back in', '', 900); break;
+      case 'lobby': this.lastLobby = d; if (this.state !== 'play' && this.state !== 'results') UI.lobby(); break;
       case 'init': {
+        const again = this.state === 'play' && this.net === 'client'; // a reconnect mid-match: same match, fresh copy
         this.world = d.world; this.attractMode = false; this.net = 'client'; this.ctx = { mode: d.world.modeId, def: d.world.map.def, mp: true };
         this.me = d.world.players[d.you - 1] || null;
         this.pred = this.me ? Object.assign(d.world.blank(d.you), { x: this.me.x, y: this.me.y, angle: this.me.angle, target: this.me.angle, alive: this.me.alive, kit: perkKit(Progress.S.eq.perks, d.world.fair) }) : null;
         this.corr = { x: 0, y: 0 };
-        this.begin();
-        this.clientStats = { kills: 0, captures: 0, cells: 0, powerups: 0, abilities: 0, combo: 0 };
+        if (again) { this.renderer.setWorld(this.world); HUD.build(this); }
+        else { this.netPaused = null; this.begin(); this.clientStats = { kills: 0, captures: 0, cells: 0, powerups: 0, abilities: 0, combo: 0 }; }
+        if (d.pause) this.showNetPause(d.pause);
         break;
       }
       case 'snap': this.onSnap(d.events); break;
+      case 'pause': this.showNetPause(d); break;
+      case 'note': break;
       case 'end': {
         if (this.state !== 'play') break;
+        if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
+        this.netPaused = null;
         this.world.result = d.result;
         const sum = d.you ? Object.assign({}, d.you, { multiplayer: true, realDuration: (performance.now() - this.startReal) / 1000, theme: this.world.map.def.theme, mapId: null }) : null;
         this.state = 'results'; this.touch.hidden = true; this.input.enabled = false; HUD.hide();
         UI.flushToasts();
-        if (sum) { const rep = Progress.matchEnd(sum); UI.results(sum, rep, () => UI.lobby(this.lastLobby)); }
-        else UI.lobby(this.lastLobby);
+        const back = () => { if (this.state === 'results') { this.state = 'menu'; this.attract(); } UI.lobby(); };
+        if (sum) { const rep = Progress.matchEnd(sum); UI.results(sum, rep, back); }
+        else back();
+        if (d.next) UI.toast(`Next round in ${d.next} seconds`, 'sky');
         break;
       }
       case 'emote': this.showEmote(d.pid, d.id); break;
-      case 'kicked': UI.toast(d.why === 'version' ? 'That room runs a different version of LASSO. Refresh both pages.' : 'You were removed from the room', '', null, true); this.leaveRoom(); UI.go('friends'); break;
-      case 'disconnected': if (this.client || this.net === 'client') { UI.toast('Lost the connection to the host', '', null, true); this.leaveRoom(); UI.go('friends'); } break;
+      case 'kicked': UI.toast({ version: 'That room runs a different version of LASSO. Refresh both pages.', full: 'That room is full.', flooding: 'You were removed for sending too much.' }[d.why] || 'You were removed from the room', '', null, true); this.leaveRoom(); UI.go('friends'); break;
+      case 'disconnected': if (this.client || this.net === 'client') { UI.toast(this.client && this.client.kind === 'server' ? 'Lost the connection to the LASSO server' : 'Lost the connection to the host', '', null, true); this.leaveRoom(); UI.go('friends'); } break;
       case 'relay-lost': if (this.host && this.state !== 'play') UI.toast('Matchmaking relay dropped. Friends already in the room stay connected.'); break;
+      case 'nope': {
+        const cl = this.client;
+        // no such room on the server: it may be one a phone hosts itself, so look for it on the trackers
+        if (d.why === 'noroom' && cl && cl.kind === 'server' && !cl.making && window.RTCPeerConnection) {
+          cl.close(); this.client = new NetClient(this, d.code, 'p2p'); this.client.dialP2P(12000);
+          break;
+        }
+        // the server can't take another room right now: host this one from this device
+        if (cl && cl.making && (d.why === 'busy' || d.why === 'many')) { const o = cl.making; this.hostP2P(o); break; }
+        UI.closeModal();
+        UI.toast({ noroom: 'No room with that code is open. Check the code with your host.', full: 'That room is full.', banned: 'You were removed from that room. Try again in a few minutes.', busy: 'The LASSO server is full right now. Try again in a minute.', name: 'That room name is not allowed. Pick another one.', keep: 'That saved room belongs to someone else now.' }[d.why] || 'Could not open that room.', '', null, true);
+        this.leaveNet(); if (this.state !== 'play') UI.go('friends');
+        break;
+      }
       case 'error': {
-        const msg = { taken: 'That room code was taken. Try again.', timeout: 'Could not reach the matchmaking relay. Check your connection and try again.', relay: 'Could not reach the matchmaking relay. Check your connection and try again.', offline: 'You are offline. Online rooms need an internet connection.', noroom: 'No room with that code is open. Check the code with your host.', rtc: 'Could not connect to the host directly. One of your networks may block peer-to-peer traffic.' }[d.e] || 'Something went wrong with the connection.';
-        if (d.e === 'taken' && this.host && (this.hostTries = (this.hostTries || 0) + 1) < 3) { this.hostRoom(); break; }
+        const msg = { taken: 'That room code was taken. Try again.', timeout: 'Could not reach the matchmaking relay. Check your connection and try again.', relay: 'Could not reach the matchmaking relay. Check your connection and try again.', offline: 'You are offline. Online rooms need an internet connection.', noroom: 'No room with that code is open. Check the code with your host.', rtc: 'Could not connect to the host directly. One of your networks may block peer-to-peer traffic.', busy: 'The LASSO server is full right now. Try again in a minute.' }[d.e] || 'Something went wrong with the connection.';
+        if (d.e === 'taken' && this.host && (this.hostTries = (this.hostTries || 0) + 1) < 3) { this.hostP2P(); break; }
         // can't reach the matchmaking relay at all: play the room with bots instead of showing an error
-        if ((d.e === 'offline' || d.e === 'timeout' || d.e === 'relay') && this.state !== 'play') { this.offlineRoom(); break; }
+        if ((d.e === 'offline' || d.e === 'timeout' || d.e === 'relay') && this.host && this.state !== 'play') { this.offlineRoom(); break; }
         UI.closeModal(); UI.toast(msg, '', null, true); this.leaveNet(); if (this.state !== 'play') UI.go('friends');
         break;
       }
@@ -7442,25 +8089,28 @@ const Game = {
         }
       } else if (e.type === 'gold' && me && e.pid === me.pid) { Haptics.buzz(10); if (this.clientStats) this.clientStats.gold = (this.clientStats.gold || 0) + e.n; }
       else if (e.type === 'capture' && me && e.pid === me.pid && !e.small) { Haptics.buzz(e.n > 300 ? 25 : 12); if (this.clientStats) { this.clientStats.captures++; } }
-      else if (e.type === 'spawn' && me && e.pid === me.pid && this.state === 'play' && this.world.time > 1) HUD.say('Go!', '', 900);
+      else if (e.type === 'spawn' && me && e.pid === me.pid && this.state === 'play' && this.world.time > 1) HUD.say(e.back ? 'Back in!' : 'Go!', '', 900);
+      else if (e.type === 'bench' || (e.type === 'spawn' && e.back)) {
+        const p = w.players[e.pid - 1];
+        if (p && p !== me && p.human) HUD.feed(e.type === 'bench' ? `<b>${HUD.esc(p.name)}</b> stepped away` : `<b>${HUD.esc(p.name)}</b> is back`);
+      }
       else if (e.type === 'over' && this.net !== 'client') this.endT = 1.2;
     }
   },
 
   simTick() {
-    const w = this.world, me = this.me;
-    if (me && me.alive) {
+    const w = this.world, me = this.me, R = this.net === 'host' && this.host ? this.host.room : null;
+    if (me && me.alive && !this.netPaused) {
       const v = this.renderer.view;
       const head = v ? { x: me.x * v.z + v.ox, y: me.y * v.z + v.oy } : null;
       const inp = this.input.sample(me.angle, head, C.TICK);
       me.target = inp.target; if (inp.ability) me.wantAbility = true;
     } else this.input.sample(0, null, C.TICK);
-    w.step();
-    const ev = w.events; w.events = [];
+    let ev;
+    if (R) { ev = R.step(); if (!ev) return; } // null: paused, or everyone stepped away
+    else { w.step(); ev = w.events; w.events = []; w.changes.length = 0; }
     this.renderer.onEvents(ev, w, me ? me.pid : 0, Sound);
     this.handleEvents(ev);
-    if (this.net === 'host' && this.host) this.host.afterTick(w, ev);
-    else w.changes.length = 0;
   },
 
   frame(now) {
@@ -7469,7 +8119,7 @@ const Game = {
     this.last = now;
     this.frameAvg = lerp(this.frameAvg, dt * 1000, 0.05);
     this.autoTune(dt);
-    this.stepArenas(dt);
+    if (!(this.net && (this.state === 'play' || this.state === 'results'))) this.stepArenas(dt);
     const w = this.world;
     if (!w) return;
     if (this.state === 'menu') {
@@ -7517,6 +8167,7 @@ const Game = {
     if (!cl || !w) return;
     this.acc += dt;
     let n = 0;
+    if (this.netPaused) this.acc = 0;
     while (this.acc >= C.TICK && n++ < 8) {
       this.acc -= C.TICK;
       const v = this.renderer.view;
@@ -7536,8 +8187,9 @@ const Game = {
   endHosted() {
     const w = this.world, H = this.host;
     if (!w.result) w.finish('time');
-    const sumFor = p => this.summary(w, p, { realDuration: w.time, cause: null });
-    H.end(w, sumFor);
+    if (UI.netPauseOpen) { UI.netPauseOpen = false; UI.onModalClose = null; UI.closeModal(); }
+    this.netPaused = null;
+    H.room.end();
     const sum = this.summary(w, this.me);
     const rep = Progress.matchEnd(sum);
     this.state = 'results'; this.touch.hidden = true; this.input.enabled = false; HUD.hide();
