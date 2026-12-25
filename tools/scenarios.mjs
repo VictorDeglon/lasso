@@ -1,5 +1,5 @@
 // Hand-built boards for the land rules: islands, holes, spawning only on open ground, and combos.
-import { World, Maps, MAPS } from './sim-shim.mjs';
+import { World, Maps, MAPS, C, Bots } from './sim-shim.mjs';
 import { scan, watch } from './checks.mjs';
 
 let fails = 0;
@@ -103,6 +103,58 @@ const owned = (w, p, x0, y0, x1, y1) => { let n = 0; for (let y = y0; y <= y1; y
 { // combos: nibbles never raise one
   const { w } = board();
   ok(w.comboMin() >= 14, `combo needs at least ${w.comboMin()} cells on this board`);
+}
+{ // a bot pinned on a rock with its home straight behind it: it slides off and goes around instead of shaking in place
+  // (soak seed 902661762: from a spot just beside a wall every look-ahead read as blocked, so the bot kept aiming
+  // into the rock, and a head pushing square into a wall flipped its slide direction every tick)
+  const def = MAPS.find(m => m.id === 'four-leaf');
+  let tried = 0, moved = 0, still = 0, home = 0; const bad = [];
+  for (let seed = 1; seed <= 3; seed++) {
+    const map = Maps.build({ ...def, seed, size: C.MAP_SIZE }), W = map.w, H = map.h, solid = map.solid;
+    // rocks: wall pieces that do not touch the outer wall
+    const seen = new Uint8Array(W * H), rocks = [];
+    for (let i = 0; i < W * H; i++) {
+      if (!solid[i] || seen[i]) continue;
+      const q = [i], cells = []; seen[i] = 1; let edge = false;
+      while (q.length) { const c = q.pop(); cells.push(c); const x = c % W, y = (c / W) | 0; if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+        for (const j of [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, y > 0 ? c - W : -1, y < H - 1 ? c + W : -1]) if (j >= 0 && solid[j] && !seen[j]) { seen[j] = 1; q.push(j); } }
+      if (!edge && cells.length >= 12) rocks.push(cells);
+    }
+    for (const r of rocks) {
+      let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+      for (const c of r) { const x = c % W, y = (c / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      // every column of the rock, from above (home below) and from below (home above), resting on the soft edge
+      for (let cx = x0 + 1; cx < x1; cx++) for (const dir of [1, -1]) {
+        let edgeY = -1; for (const c of r) if (c % W === cx) { const y = (c / W) | 0; if (edgeY < 0 || (dir > 0 ? y < edgeY : y > edgeY)) edgeY = y; }
+        const hy = dir > 0 ? y1 + 3 : y0 - 6; if (hy < 1 || hy + 3 >= H || solid[hy * W + cx] || solid[(hy + 3) * W + cx]) continue;
+        let y = dir > 0 ? edgeY - 1.5 : edgeY + 2.5;
+        if (Maps.field(map, cx + 0.5, y) <= C.HEAD_R) continue;
+        while (Maps.field(map, cx + 0.5, y + dir * 0.02) > C.HEAD_R + 0.001) y += dir * 0.02;
+        const w = new World({ map, mode: 'classic', seed });
+        const b = w.addPlayer({ name: 'Rocky', isBot: true }); if (!b) continue;
+        w.clearFaction(b.fid);
+        for (let yy = hy; yy <= hy + 3; yy++) for (let x = cx - 3; x <= cx + 3; x++) if (!solid[yy * W + x]) w.setOwner(yy * W + x, b.fid);
+        b.x = b.px = cx + 0.5; b.y = b.py = y; b.cx = cx; b.cy = y | 0; b.lastIn = hy * W + cx;
+        b.outside = true; b.angle = b.target = dir * Math.PI / 2; b.vx = 0; b.vy = dir * C.SPEED;
+        Bots.think(w, b, C.TICK); b.brain.mode = 'return'; b.brain.goal = { x: cx + 0.5, y: hy + 1.5 };
+        tried++;
+        const t = watch(w), sx = b.x, sy = b.y; let gone = false, back = false;
+        for (let k = 0; k < 60 * 6 && b.alive; k++) {
+          w.step(); t.events();
+          if (k === 89) gone = Math.hypot(b.x - sx, b.y - sy) > 1.5;
+          if (!b.outside) { back = true; if (k < 89) gone = true; break; }
+          w.events.length = 0; w.changes.length = 0; w.dirty.clear();
+        }
+        if (gone) moved++; else bad.push(`seed ${seed} col ${cx} ${dir > 0 ? 'top' : 'bottom'} y ${y.toFixed(2)}`);
+        if (back) home++;
+        if (t.probs.some(m => m.includes('stuck'))) still++;
+      }
+    }
+  }
+  ok(tried >= 20, `rock hug: set up ${tried} bots resting on rocks`);
+  ok(moved === tried, `rock hug: ${moved} of ${tried} got off the rock within 1.5 s${bad.length ? ' (not: ' + bad.slice(0, 4).join('; ') + ')' : ''}`);
+  ok(still === 0, `rock hug: ${still} stalled against a rock`);
+  ok(home >= tried * 0.9, `rock hug: ${home} of ${tried} went around the rock and got home`);
 }
 if (fails) { console.log(`${fails} scenario(s) failed`); process.exit(1); }
 console.log('scenarios ok');

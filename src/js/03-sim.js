@@ -86,7 +86,7 @@ const Phys = {
       const minT = sp * C.WALL_GLIDE * Math.min(1, (k - 0.2) / 0.35);
       if (Math.abs(vt) < minT) {
         const hd = Math.cos(p.angle) * tx + Math.sin(p.angle) * ty;
-        const dir = Math.abs(hd) > 0.02 ? Math.sign(hd) : (Math.sign(vt) || 1);
+        const dir = Math.abs(hd) > 0.2 ? Math.sign(hd) : (Math.sign(vt) || Math.sign(hd) || 1); // pushing square on: keep sliding the way you already are
         p.vx += tx * (dir * minT - vt); p.vy += ty * (dir * minT - vt);
       }
     }
@@ -126,7 +126,7 @@ const Phys = {
       const minT = sp * C.WALL_GLIDE;
       if (Math.abs(vt) < minT) {
         const hd = Math.cos(p.angle) * tx + Math.sin(p.angle) * ty;
-        const dir = Math.abs(hd) > 0.02 ? Math.sign(hd) : (Math.sign(vt) || 1);
+        const dir = Math.abs(hd) > 0.2 ? Math.sign(hd) : (Math.sign(vt) || Math.sign(hd) || 1); // pushing square on: keep sliding the way you already are
         p.vx += tx * (dir * minT - vt); p.vy += ty * (dir * minT - vt);
       }
     }

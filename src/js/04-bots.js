@@ -297,16 +297,17 @@ const Bots = {
       const a = want + o;
       if (this.clear(world, p, a, look)) return a;
     }
-    // nothing is clear: take the side with the most room
+    // nothing is clear: take the side with the most room, nearest the way we want. Measured without the
+    // side clearance: right beside a wall that rule blocks every heading, and the tie went into the wall.
     let bestA = want, bestR = -1;
-    for (let k = 0; k < 12; k++) {
-      const a = want + (k / 12) * TAU, r = this.clearLen(world, p, a, 14);
-      if (r > bestR) { bestR = r; bestA = a; }
+    for (let k = 0; k <= 6; k++) for (const sg of k && k < 6 ? [1, -1] : [1]) {
+      const a = want + sg * (k / 12) * TAU, r = this.clearLen(world, p, a, 14, true);
+      if (r > bestR + 0.01) { bestR = r; bestA = a; }
     }
     return bestA;
   },
   clear(world, p, a, look) { return this.clearLen(world, p, a, look) >= look; },
-  clearLen(world, p, a, look) {
+  clearLen(world, p, a, look, loose) {
     const w = world.w, ca = Math.cos(a), sa = Math.sin(a), solid = world.map.solid;
     for (let d = 0.7; d <= look; d += 0.55) {
       const x = p.x + ca * d, y = p.y + sa * d, cx = x | 0, cy = y | 0;
@@ -314,7 +315,7 @@ const Bots = {
       const i = cy * w + cx;
       if (solid[i]) return d;
       // keep a little clearance from walls sideways
-      if (d < 2.5 && (solid[i + 1] === SOLID_WALL || solid[i - 1] === SOLID_WALL || solid[i + w] === SOLID_WALL || solid[i - w] === SOLID_WALL) && d < 1.3) return d;
+      if (!loose && d < 2.5 && (solid[i + 1] === SOLID_WALL || solid[i - 1] === SOLID_WALL || solid[i + w] === SOLID_WALL || solid[i - w] === SOLID_WALL) && d < 1.3) return d;
       for (const h of world.map.holes) if (dist2(x, y, h.x, h.y) < (h.core + 2.4) ** 2) return d;
       const H = this._heads; if (H) for (let k = 0; k < H.length; k += 2) if (dist2(x, y, H[k], H[k + 1]) < 2.6) return d;
       if (world.zone && dist2(x, y, world.zone.cx, world.zone.cy) > (world.zone.r - 1.5) ** 2) return d;

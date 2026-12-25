@@ -67,7 +67,8 @@ export function scan(world) {
     if (!p || !p.alive || !p.outside) { probs.push(`stale trail of ${p ? p.name : '#' + t}`); break; }
   }
   // islands: pieces of each faction's land joined through shared sides; each must hold one of its living players' anchors
-  // (where they stand, or the land cell they last left), or be the only piece if none of them is alive
+  // (where they stand, or the land cell they last left, or if that cell was taken the nearest land to it),
+  // or be the only piece if none of them is alive
   const comp = new Int32Array(N).fill(-1), q = new Int32Array(N);
   const pieces = new Map(); // fid -> [{id, n}]
   let next = 0;
@@ -89,11 +90,22 @@ export function scan(world) {
     const held = new Set();
     let alive = 0;
     for (const p of world.players) {
-      if (!p || !p.alive || p.gone || p.fid !== f) continue;
+      if (!p || p.gone || p.fid !== f || !(p.alive || p.benched)) continue;
       alive++;
-      const hi = Math.floor(p.y) * w + Math.floor(p.x);
-      if (!p.outside && own[hi] === f) held.add(comp[hi]);
-      if (p.lastIn >= 0 && own[p.lastIn] === f) held.add(comp[p.lastIn]);
+      const hi = Math.floor(p.y) * w + Math.floor(p.x), from = p.benched ? p.benchCell : p.lastIn;
+      let has = false;
+      if (!p.benched && !p.outside && own[hi] === f) { held.add(comp[hi]); has = true; }
+      if (from >= 0 && own[from] === f) { held.add(comp[from]); has = true; }
+      if (has) continue;
+      // the cell they set out from was taken: they hold the piece of their land nearest that spot
+      const o = from >= 0 ? from : hi, ox = o % w, oy = (o - ox) / w;
+      let bd = Infinity; const near = [];
+      for (let i = 0; i < N; i++) {
+        if (own[i] !== f) continue;
+        const x = i % w, y = (i - x) / w, d = (x - ox) * (x - ox) + (y - oy) * (y - oy);
+        if (d < bd) { bd = d; near.length = 0; near.push(i); } else if (d === bd) near.push(i);
+      }
+      for (const i of near) held.add(comp[i]);
     }
     const loose = list.filter(c => !held.has(c.id));
     if (!alive && list.length > 1) probs.push(`faction ${f} (nobody alive) has ${list.length} pieces`);
